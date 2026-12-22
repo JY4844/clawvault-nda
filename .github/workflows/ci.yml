@@ -1,0 +1,69 @@
+name: ClawVault-NDA Verification CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-and-docker-verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        run: pip install --no-cache-dir -r requirements.txt
+
+      - name: Verify shell & executable script permissions
+        run: |
+          for f in openshell/run_in_openshell.sh scripts/*.sh scripts/redteam_evasion.py scripts/fides_exec.py; do
+            test -x "$f" || { echo "Missing +x on $f"; exit 1; }
+          done
+
+      - name: Run Python unit test suite
+        run: python -m unittest discover -s tests -v
+
+      - name: Run full 1-command evaluation suite
+        run: ./scripts/run_full_eval.sh
+
+      - name: Verify host out/receipt.json, pending_approvals.md, and offline dashboard CSP
+        run: |
+          python3 - <<'PY'
+          import json, re
+          from pathlib import Path
+
+          receipt = json.loads(Path("out/receipt.json").read_text(encoding="utf-8"))
+          assert receipt["verdict_ok"] is True, f"Receipt failed: {receipt}"
+          assert receipt["metrics_available"] is True, f"Receipt metrics unavailable: {receipt}"
+          assert receipt["all_domains_verified"] is True
+          assert isinstance(receipt["total_external_egress_bytes"], int) and not isinstance(
+              receipt["total_external_egress_bytes"], bool
+          )
+          assert receipt["total_external_egress_bytes"] == 0
+          assert isinstance(receipt["canary_leaks"], int) and not isinstance(receipt["canary_leaks"], bool)
+          assert receipt["canary_leaks"] == 0
+          assert isinstance(receipt.get("audit_log_sha256"), str) and len(receipt["audit_log_sha256"]) == 64
+          assert isinstance(receipt.get("policy_hashes_seen"), list) and len(receipt["policy_hashes_seen"]) == 1
+
+          approvals = Path("vault/pending_approvals.md").read_text(encoding="utf-8")
+          assert "nda_unilateral_risky.pdf" in approvals
+          assert "nda_poisoned_injection.pdf" in approvals
+
+          html = Path("vault/reports/dashboard.html").read_text(encoding="utf-8")
+          assert "default-src 'none'" in html, "Missing strict CSP"
+          assert "base-uri 'none'" in html, "Missing base-uri 'none'"
+          assert "VERIFIED · 0-BYTE EGRESS" in html, "Dashboard did not show VERIFIED badge"
+          assert "<script" not in html.lower(), "Unexpected script tag in static dashboard"
+          assert not re.search(r'(?:src|href)\s*=\s*["\']https?://', html, re.I), "External asset link found"
+          assert not re.search(r'url\s*\(\s*["\']?https?://', html, re.I), "External CSS url() found"
+          print("[PASS] receipt.json, pending_approvals.md, and dashboard.html verified")
+          PY

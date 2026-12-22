@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import hashlib
 import json
@@ -24,7 +25,7 @@ class ReviewStore:
         return conn
 
     def _init_schema(self) -> None:
-        with self._connect() as conn:
+        with contextlib.closing(self._connect()) as conn, conn:
             conn.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS nda_reviews (
@@ -48,7 +49,7 @@ class ReviewStore:
     def save_review(self, source_path: Path, review: Dict[str, Any]) -> Path:
         digest = hashlib.sha256(source_path.read_bytes()).hexdigest()
         now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
-        with self._connect() as conn:
+        with contextlib.closing(self._connect()) as conn, conn:
             conn.execute(
                 """
                 INSERT OR REPLACE INTO nda_reviews (
@@ -78,6 +79,7 @@ class ReviewStore:
             f"# NDA Review Report: `{review['filename']}`",
             "",
             f"- **Reviewed At (UTC):** {now}",
+            f"- **Document SHA-256:** `{digest}`",
             f"- **Overall Risk:** `{review['overall_risk']}`",
             f"- **NDA Type:** {review['nda_type']}",
             f"- **Parties:** {review['parties']}",
@@ -91,5 +93,8 @@ class ReviewStore:
         ]
         for f in review["findings"]:
             lines.append(f"- **[{f['severity']}] `{f['code']}`** — {f['note']}")
+            if f.get("excerpt"):
+                safe_excerpt = str(f["excerpt"]).replace("`", "'")
+                lines.append(f'  - Evidence: `"{safe_excerpt}"`')
         report_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
         return report_path

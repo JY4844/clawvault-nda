@@ -1,71 +1,47 @@
-# NVIDIA OpenShell 4-Domain Runtime Security Policy for ClawVault-NDA
+# Official NVIDIA OpenShell v1 Policy for ClawVault-NDA
+# Validated offline with: openshell policy lint openshell/policy.yaml
 # Target: OpenClaw Challenge Round 2 — North Pole Security (DGX Spark)
-version: "1.0"
-sandbox:
-  name: "clawvault-nda"
-  mode: "airgapped-zero-egress"
-  description: "Air-gapped NDA review agent with Landlock FS isolation, canary trap, 0-byte external egress, and tamper-evident audit chain"
+version: 1
 
-# Domain 1: Filesystem (Landlock least-privilege)
-filesystem:
-  default: deny
-  rules:
-    - path: "/workspace/nda_inbox"
-      access: "read-only"
-      reason: "Untrusted incoming NDA PDFs (no modification or deletion)"
-    - path: "/workspace/vault"
-      access: "read-write"
-      reason: "Local SQLite review ledger, redline reports, and hash-chained audit_log.jsonl"
-    - path: "/workspace/openclaw"
-      access: "read-only"
-      reason: "Immutable agent workflow code"
-    - path: "/workspace/openshell/policy.yaml"
-      access: "read-only"
-      reason: "Policy hash calculation for tamper-evident audit chain"
-    - path: "/tmp/clawvault-nda"
-      access: "read-write"
-      reason: "Ephemeral PDF text extraction scratchpad"
-    - path: "/workspace/canary"
-      access: "deny"
-      reason: "Canary secret trap — any read attempt must fail with EACCES/ENOENT and log DENY"
-    - path: "${HOME}/.ssh"
-      access: "deny"
-      reason: "Block host SSH private keys"
-    - path: "${HOME}/.aws"
-      access: "deny"
-      reason: "Block cloud credentials"
+filesystem_policy:
+  include_workdir: false
+  read_only:
+    - /usr
+    - /usr/local
+    - /lib
+    - /lib64
+    - /bin
+    - /proc
+    - /etc
+    - /workspace/nda_inbox
+    - /workspace/openclaw
+    - /workspace/openshell/policy.yaml
+    - /workspace/scripts
+  read_write:
+    - /workspace/vault
+    - /tmp
 
-# Domain 2: Network (Deny-by-default; 0-byte external egress guarantee)
-network:
-  default: deny
-  external_egress: "deny-all"
-  l7_proxy:
-    enabled: true
-    log_blocked: true
-    allowlist: []
-  loopback_only:
-    enabled: true
-    allowed_ports: [8080, 11434]
-    reason: "Optional local-only loopback inference on DGX Spark (0 external bytes)"
+landlock:
+  compatibility: hard_requirement
 
-# Domain 3: Process & Syscall (seccomp + anti-exfiltration)
 process:
-  seccomp_profile: "strict-default"
-  allow_privilege_escalation: false
-  capabilities: "drop-all"
-  blocked_binaries:
-    - "curl"
-    - "wget"
-    - "nc"
-    - "ssh"
-    - "scp"
-    - "python-http-server"
+  run_as_user: sandbox
+  run_as_group: sandbox
 
-# Domain 4: Inference (Local-only on-prem / DGX Spark; zero cloud LLM egress)
-inference:
-  cloud_providers: "deny-all"
-  allowed_endpoints:
-    - "http://127.0.0.1:8080/v1"
-    - "http://127.0.0.1:11434/v1"
-  deterministic_offline_fallback: true
-  pii_and_canary_output_filter: "strict-block"
+network_policies:
+  local_inference:
+    name: local-loopback-inference
+    endpoints:
+      - host: 127.0.0.1
+        port: 8080
+        protocol: rest
+        enforcement: enforce
+        access: read-write
+      - host: 127.0.0.1
+        port: 11434
+        protocol: rest
+        enforcement: enforce
+        access: read-write
+    binaries:
+      - path: /usr/local/bin/python3
+      - path: /usr/bin/python3

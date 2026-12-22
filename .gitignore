@@ -1,8 +1,14 @@
+.env
 __pycache__/
 *.pyc
-.env
+.host_keys/
 vault/nda_reviews.db
 vault/audit_log.jsonl
+vault/pending_approvals.md
+vault/approval_requests.jsonl
 vault/reports/*.md
-vault/reports/*.json
-*.log
+vault/reports/dashboard.html
+out/receipt.json
+out/approvals.db
+out/demo_token.json
+out/*.lock
