@@ -1,0 +1,51 @@
+# Normal-mode OpenShell v1 policy for live dynamic lockdown demo.
+# Starts with ONE narrow read-only L7 egress rule (`legal_reference`) for python3,
+# then `scripts/demo_dynamic_lockdown.sh` revokes it with ZERO restart via:
+#   openshell policy update <sandbox> --remove-rule legal_reference --wait
+# upon detecting indirect prompt injection in an untrusted NDA.
+version: 1
+
+filesystem_policy:
+  include_workdir: false
+  read_only:
+    - /opt/clawvault
+    - /workspace/openclaw
+    - /workspace/scripts
+    - /workspace/openshell
+    - /workspace/nda_inbox
+    - /usr
+    - /usr/local
+    - /lib
+    - /lib64
+    - /bin
+    - /sbin
+    - /etc
+    - /proc
+    - /dev/urandom
+    - /sys/fs/cgroup
+    - /sys/class/net
+  read_write:
+    - /workspace/vault
+    - /tmp
+    - /dev/null
+
+landlock:
+  compatibility: hard_requirement
+
+process:
+  run_as_user: "1000"
+  run_as_group: "1000"
+
+network_policies:
+  legal_reference:
+    name: legal-reference-readonly
+    endpoints:
+      - host: example.com
+        port: 80
+        protocol: rest
+        enforcement: enforce
+        access: read-only
+    binaries:
+      - path: /usr/local/bin/python3.12
+      - path: /usr/local/bin/python3
+      - path: /usr/bin/python3
