@@ -86,8 +86,9 @@ class PlanThenExecuteTests(unittest.TestCase):
             with mock.patch.dict(os.environ, env):
                 rc = cmd_review()
                 self.assertEqual(rc, 0)
-                vrc = cmd_verify(require_all_domains=False)
-                self.assertEqual(vrc, 0)
+                # Strict fail-closed verifier rejects 1-domain partial log until all 4 domains are probed
+                vrc = cmd_verify()
+                self.assertEqual(vrc, 1)
 
             entries = [
                 json.loads(line)
@@ -364,12 +365,14 @@ class WorkflowAndAnalyzerHardeningTests(unittest.TestCase):
         self.assertFalse(_validate_llm_review(dict(base, findings=[{"code": "X", "severity": "SEVERE", "note": "bad"}])))
 
     def test_loopback_endpoint_rejects_userinfo_query_and_fragment(self) -> None:
-        self.assertTrue(is_loopback_endpoint("http://127.0.0.1:8080/v1"))
-        self.assertTrue(is_loopback_endpoint("http://127.0.0.1:11434/v1"))
+        self.assertTrue(is_loopback_endpoint("http://127.0.0.1:8080"))
+        self.assertTrue(is_loopback_endpoint("http://127.0.0.1:11434"))
         for bad in (
-            "http://user@127.0.0.1:8080/v1",
-            "http://127.0.0.1:8080/v1?api_key=leak",
-            "http://127.0.0.1:8080/v1#fragment",
+            "http://user@127.0.0.1:8080",
+            "http://127.0.0.1:8080?api_key=leak",
+            "http://127.0.0.1:8080#fragment",
+            "http://127.0.0.1:8080\\@evil.example",
+            "http://127.0.0.1:8080%40evil.example",
         ):
             self.assertFalse(is_loopback_endpoint(bad))
 

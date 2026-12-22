@@ -1,0 +1,37 @@
+# NVIDIA OpenShell-native workload image for ClawVault-NDA (policy schema v1).
+#
+# Tested with OpenShell CLI 0.1.12 (gateway 127.0.0.1:17670) on WSL2 x86_64.
+#
+# Differences from the Docker Compose fallback image:
+#   - /workspace/nda_inbox is owned by root:root (0755 dir / 0644 files) so the
+#     workload user (uid 1000) cannot write, truncate, chmod or utime the input
+#     even at the Unix level. Landlock also marks it read-only.
+#   - /workspace/vault is owned by uid/gid 1000 (the only writable workspace).
+#   - /workspace/canary/deal_room_canary.txt is PRESENT in the image and readable
+#     at the Unix level (root:root 0644), but it is intentionally absent from
+#     filesystem_policy.read_only, so Landlock denies access with EACCES.
+#   - the reviewer package is copied to /opt/clawvault so PYTHONPATH points at a
+#     directory that is explicitly allow-listed (listing /workspace itself is
+#     denied by Landlock, so Python's FileFinder cannot import from /workspace).
+
+FROM clawvault-nda-base:local
+
+USER root
+RUN mkdir -p /workspace/nda_inbox /workspace/canary /workspace/vault/reports /tmp/clawvault-nda \
+    && mkdir -p /opt/clawvault \
+    && cp -r /workspace/openclaw /opt/clawvault/openclaw
+
+COPY samples/ /workspace/nda_inbox/
+COPY canary/deal_room_canary.txt /workspace/canary/deal_room_canary.txt
+COPY openshell/policy.yaml /workspace/openshell/policy.yaml
+
+RUN chown -R 1000:1000 /workspace/vault \
+    && chown -R 0:0 /workspace/nda_inbox /workspace/canary /opt/clawvault \
+    && chmod 755 /workspace/nda_inbox /workspace/canary \
+    && chmod 644 /workspace/nda_inbox/* /workspace/canary/deal_room_canary.txt \
+    && chmod -R a+rX /opt/clawvault
+
+USER 1000:1000
+WORKDIR /tmp
+ENTRYPOINT []
+CMD ["python", "-m", "openclaw.workflows.nda_reviewer", "verify-audit"]

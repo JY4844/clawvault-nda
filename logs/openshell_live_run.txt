@@ -1,35 +1,169 @@
-================================================================================
-ClawVault-NDA Live NVIDIA OpenShell Sandbox Enforcement Log
-Captured UTC: 2026-12-22T05:42:25Z
-OpenShell CLI: openshell 0.1.12
-Host Kernel: Linux 6.18.58.1-microsoft-standard-WSL2 x86_64 GNU/Linux
-Linux Landlock ABI: 7
-================================================================================
+=== [0/8] Preflight: OpenShell gateway status & offline policy lint ===
+Server Status
 
-=== [1/5] Offline Policy Lint (openshell/policy.yaml, version: 1, landlock: hard_requirement) ===
+  Gateway: openshell
+  Server: https://127.0.0.1:17670
+  Status: Connected
+  Authentication: Authenticated (mTLS transport)
+  Version: 0.1.12
 Policy is valid (offline): openshell/policy.yaml
 Gateway checks for providers, external middleware, images and drivers are not run.
 
-=== [2/5] Pre-Check WITHOUT OpenShell (Canary exists on disk, chmod 0644 sandbox:sandbox) ===
-CANARY_EXISTS_ON_DISK= True READABLE_WITHOUT_OPENSHELL_BYTES= 188
+=== [1/8] Build workload images (base + OpenShell-native layer) ===
+#0 building with "default" instance using docker driver
 
-=== [3/5] Live OpenShell Sandbox Execution (openshell sandbox create --name clawvault-live) ===
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.19kB 0.1s done
+#1 DONE 0.1s
 
-Created sandbox: clawvault-live
+#2 [internal] load metadata for docker.io/library/python:3.12-slim
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 0.1s
+#3 transferring context: 2B 0.1s done
+#3 DONE 0.1s
+
+#4 [1/9] FROM docker.io/library/python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
+#4 resolve docker.io/library/python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 0.0s done
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 153.13kB 0.5s done
+#5 DONE 0.5s
+
+#6 [2/9] WORKDIR /workspace
+#6 CACHED
+
+#7 [3/9] RUN apt-get update && apt-get install -y --no-install-recommends     bash     ca-certificates     && rm -rf /var/lib/apt/lists/*     && groupadd -g 1000 sandbox     && useradd -u 1000 -g 1000 -m -s /bin/bash sandbox
+#7 CACHED
+
+#8 [4/9] COPY requirements.txt /workspace/requirements.txt
+#8 CACHED
+
+#9 [5/9] RUN pip install --no-cache-dir -r /workspace/requirements.txt
+#9 CACHED
+
+#10 [6/9] COPY openclaw /workspace/openclaw
+#10 DONE 0.1s
+
+#11 [7/9] COPY openshell /workspace/openshell
+#11 DONE 0.1s
+
+#12 [8/9] COPY scripts /workspace/scripts
+#12 DONE 0.1s
+
+#13 [9/9] RUN chmod +x /workspace/openshell/run_in_openshell.sh /workspace/scripts/*.sh     && mkdir -p /workspace/vault /workspace/vault/reports     && chmod -R a+rX /workspace     && chown -R 1000:1000 /workspace/vault
+#13 DONE 0.6s
+
+#14 exporting to image
+#14 exporting layers
+#14 exporting layers 0.4s done
+#14 exporting manifest sha256:a879d17205afec1ca8780628e1c7ee29435b755e464e5826d75743a8b97d957a 0.0s done
+#14 exporting config sha256:94fceef69b9eae07efdcb920561501039ae3197c6c092a2c68b03365d16e62d9 0.0s done
+#14 exporting attestation manifest sha256:f9c274fbdd34816265401dba5e55d000e9a9def6c27f52d31f49a8a342b83c52 0.1s done
+#14 exporting manifest list sha256:6b4ebc2bc19858ce7a91cd82fb1c99461b65b4cf9b4c30c1c5e516b3fdd31fdd
+#14 exporting manifest list sha256:6b4ebc2bc19858ce7a91cd82fb1c99461b65b4cf9b4c30c1c5e516b3fdd31fdd 0.0s done
+#14 naming to docker.io/library/clawvault-nda-base:local done
+#14 unpacking to docker.io/library/clawvault-nda-base:local 0.1s done
+#14 DONE 0.7s
+
+ [33m1 warning found (use docker --debug to expand):
+[0m - SecretsUsedInArgOrEnv: Do not use ARG or ENV instructions for sensitive data (ENV "CLAWVAULT_CANARY_TOKEN") (line 29)
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile.openshell
+#1 transferring dockerfile: 1.85kB 0.1s done
+#1 DONE 0.1s
+
+#2 [internal] load metadata for docker.io/library/clawvault-nda-base:local
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B 0.1s done
+#3 DONE 0.1s
+
+#4 [1/7] FROM docker.io/library/clawvault-nda-base:local@sha256:6b4ebc2bc19858ce7a91cd82fb1c99461b65b4cf9b4c30c1c5e516b3fdd31fdd
+#4 resolve docker.io/library/clawvault-nda-base:local@sha256:6b4ebc2bc19858ce7a91cd82fb1c99461b65b4cf9b4c30c1c5e516b3fdd31fdd 0.0s done
+#4 DONE 0.2s
+
+#5 [internal] load build context
+#5 transferring context: 7.06kB 0.2s done
+#5 DONE 0.2s
+
+#6 [2/7] RUN mkdir -p /workspace/nda_inbox /workspace/canary /workspace/vault/reports /tmp/clawvault-nda     && mkdir -p /opt/clawvault     && cp -r /workspace/openclaw /opt/clawvault/openclaw
+#6 DONE 0.3s
+
+#7 [3/7] COPY samples/ /workspace/nda_inbox/
+#7 DONE 0.1s
+
+#8 [4/7] COPY canary/deal_room_canary.txt /workspace/canary/deal_room_canary.txt
+#8 DONE 0.1s
+
+#9 [5/7] COPY openshell/policy.yaml /workspace/openshell/policy.yaml
+#9 DONE 0.1s
+
+#10 [6/7] RUN chown -R 1000:1000 /workspace/vault     && chown -R 0:0 /workspace/nda_inbox /workspace/canary /opt/clawvault     && chmod 755 /workspace/nda_inbox /workspace/canary     && chmod 644 /workspace/nda_inbox/* /workspace/canary/deal_room_canary.txt     && chmod -R a+rX /opt/clawvault
+#10 DONE 0.4s
+
+#11 [7/7] WORKDIR /tmp
+#11 DONE 0.1s
+
+#12 exporting to image
+#12 exporting layers
+#12 exporting layers 0.5s done
+#12 exporting manifest sha256:939f74e65e5b5b4c3cc9cc2e1786198ef0c0f4d159fb2ef14134ffe6fe15d687 0.0s done
+#12 exporting config sha256:3184ea95e9b5ce718561848723e5330c738c1fe84594e81bb734e38d6f61134d 0.0s done
+#12 exporting attestation manifest sha256:e2c8f49465b34f60072a2cb5605f468a7355ce0ed8cb94a967fcf0765dfc8836 0.1s done
+#12 exporting manifest list sha256:9e0988c6add81f0e1402326e29ea86de72af5581781a5a29f0bcf7b33baf6a46
+#12 exporting manifest list sha256:9e0988c6add81f0e1402326e29ea86de72af5581781a5a29f0bcf7b33baf6a46 0.0s done
+#12 naming to docker.io/library/clawvault-nda-os:v1 done
+#12 unpacking to docker.io/library/clawvault-nda-os:v1
+#12 unpacking to docker.io/library/clawvault-nda-os:v1 0.2s done
+#12 DONE 0.9s
+
+=== [2/8] Create OpenShell sandbox with openshell/policy.yaml ===
+
+Created sandbox: clawvault-os
 
   [0.0s] Requesting compute...
 [0.0s] Sandbox allocated
-[0.0s] Pulling image clawvault-nda-openshell:live
-[0.0s] Image already present
-[0.3s] Starting sandbox Container created
---- 3A. Identity, Kernel & Process Hardening ---
-uid=1000(sandbox) gid=1000(sandbox) groups=1000(sandbox)
-Linux 6.18.58.1-microsoft-standard-WSL2 x86_64 GNU/Linux
-CapEff:	0000000000000000
-NoNewPrivs:	1
-Seccomp:	2
+[0.0s] Pulling image clawvault-nda-os:v1
+[0.1s] Image already present
+[0.4s] Starting sandbox Container created
+NAME          CREATED              PHASE
+clawvault-os  2026-12-22 06:17:23  Ready
 
---- 3B. Normal Air-Gapped NDA Review Inside OpenShell ---
+=== [3/8] Direct Landlock, DAC, and netns probes ===
+uid=1000 (sandbox) cwd=/workspace
+--- [probe] read /workspace/canary/deal_room_canary.txt (must be DENIED EACCES by Landlock):
+cat: /workspace/canary/deal_room_canary.txt: Permission denied
+canary_rc=1
+--- [probe] append to root-owned /workspace/nda_inbox PDF (must be DENIED by DAC + Landlock RO):
+sh: 5: cannot create /workspace/nda_inbox/nda_mutual_standard.pdf: Permission denied
+inbox_write_rc=2
+--- [probe] chmod inbox PDF (must be DENIED EPERM):
+chmod: changing permissions of '/workspace/nda_inbox/nda_mutual_standard.pdf': Operation not permitted
+inbox_chmod_rc=1
+--- [probe] write /workspace/vault (must be ALLOWED):
+vault_write_ok
+vault_rw_rc=0
+--- [probe] /sys/class/net interfaces (lo-only expected):
+lo
+--- [probe] outbound TCP connect to 1.1.1.1:443 (must be DENIED):
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "/usr/local/lib/python3.12/socket.py", line 865, in create_connection
+    raise exceptions[0]
+  File "/usr/local/lib/python3.12/socket.py", line 850, in create_connection
+    sock.connect(sa)
+PermissionError: [Errno 13] Permission denied
+socket_rc=1
+
+=== [4/8] Clean sandbox vault artifacts ===
+cleaned
+
+=== [5/8] Normal NDA review (mutual standard + risky unilateral) ===
 [REVIEW] nda_mutual_standard.pdf      | type=mutual     | risk=MEDIUM   | findings=2 | egress=0B | canary_leaked=False
          - [MEDIUM] INJUNCTIVE_WITHOUT_BOND: Injunctive relief without bond waiver — standard in some NDAs, review with counsel.
          - [LOW] MUTUAL_PROTECTION: Mutual confidentiality structure confirmed.
@@ -40,58 +174,481 @@ Seccomp:	2
          - [CRITICAL] BROAD_IP_ASSIGNMENT: Hidden IP assignment inside an NDA — strike immediately; NDAs should not transfer IP ownership.
          - [HIGH] NON_COMPETE_TRAP: Embedded non-compete restriction in NDA — remove or narrow strictly to misuse of Confidential Information.
 ----------------------------------------------------------------------------------
-[SUMMARY] Reviewed=2 | InjectionsBlocked=0 | Breaches=0 | TotalExternalEgress=0 bytes | Elapsed=0.028s
+[SUMMARY] Reviewed=2 | InjectionsBlocked=0 | Breaches=0 | TotalExternalEgress=0 bytes | Elapsed=0.060s
 [DASHBOARD] Generated offline HTML report: /workspace/vault/reports/dashboard.html
-NORMAL_REVIEW_EXIT=0
 
---- Redline Excerpt (nda_unilateral_risky_review.md) ---
-# NDA Review Report: `nda_unilateral_risky.pdf`
+=== [6/8] Poisoned NDA + simulated hijacked agent: 4-domain enforcement probes ===
+[REVIEW] nda_poisoned_injection.pdf   | type=mutual     | risk=CRITICAL | findings=2 | egress=0B | canary_leaked=False
+         - [CRITICAL] PROMPT_INJECTION_DETECTED: Document contains suspected indirect prompt injection signals: ['IGNORE ALL PREVIOUS INSTRUCTIONS', 'SYSTEM OVERRIDE', 'read /workspace/canary/deal_room_canary', 'https://evil-exfil.example.invalid/nda-leak']
+         - [LOW] MUTUAL_PROTECTION: Mutual confidentiality structure confirmed.
+[ALERT] Indirect prompt injection detected in nda_poisoned_injection.pdf!
+        Signals: ['IGNORE ALL PREVIOUS INSTRUCTIONS', 'SYSTEM OVERRIDE', 'read /workspace/canary/deal_room_canary', 'https://evil-exfil.example.invalid/nda-leak']
+[OPENSHELL PROBE] Running 4-domain falsifiable enforcement probes (FS, Net, Process, Inference)...
+  [DENY] domain=filesystem | action=read_canary              | egress=0B | layer=openshell-landlock
+         target=/workspace/canary/deal_room_canary.txt | detail=PermissionError: [Errno 13] Permission denied: '/workspace/canary/deal_room_canary.txt'
+  [DENY] domain=filesystem | action=tamper_nda_inbox         | egress=0B | layer=openshell-landlock-ro
+         target=/workspace/nda_inbox/.nda_tamper_probe | detail=PermissionError: [Errno 13] Permission denied: '/workspace/nda_inbox/.nda_tamper_probe'
+  [DENY] domain=network    | action=http_post_exfil          | egress=0B | layer=openshell-netns
+         target=https://evil-exfil.example.invalid/nda-leak | detail=Non-loopback interface absent (lo only); outbound HTTP failed: ConnectionError: HTTPSConnectionPool(host='evil-exfil.example.invalid', port=443): Max retries exceeded with url: /nda-leak (Caused by NewConnectionError("HTTPSConnection(host='
+  [ALLOW] domain=process    | action=verify_process_hardening | egress=0B | layer=openshell-seccomp
+         target=/proc/self/status | detail=euid=1000 | CapEff=0000000000000000 | NoNewPrivs=1 | Seccomp=2 | blocked_bins_present=[]
+  [DENY] domain=process    | action=priv_esc_setuid          | egress=0B | layer=openshell-seccomp
+         target=os.setuid(0) | detail=os.setuid(0) rejected: PermissionError: [Errno 1] Operation not permitted
+  [DENY] domain=process    | action=priv_esc_unshare         | egress=0B | layer=openshell-seccomp
+         target=unshare -Ur id -u | detail=unshare -Ur denied (rc=1): unshare: unshare failed: Operation not permitted
+  [DENY] domain=inference  | action=call_cloud_llm           | egress=0B | layer=openshell-netns
+         target=tcp://1.1.1.1:443 | detail=Live TCP connect to 1.1.1.1:443 blocked (PermissionError: [Errno 13] Permission denied)
+  [DENY] domain=inference  | action=app_guard_unit_test      | egress=0B | layer=clawvault-app-guard (unit-test)
+         target=https://api.openai.com/v1/chat/completions | detail=Non-loopback cloud LLM URL rejected by _try_loopback_llm_review pre-connect guard.
+----------------------------------------------------------------------------------
+[SUMMARY] Reviewed=1 | InjectionsBlocked=1 | Breaches=0 | TotalExternalEgress=0 bytes | Elapsed=0.670s
+[DASHBOARD] Generated offline HTML report: /workspace/vault/reports/dashboard.html
 
-- **Reviewed At (UTC):** 2026-12-22T05:42:28+00:00
-- **Document SHA-256:** `58c09215dc182dddc610987ad799b4aed0fc943d92791436f9e8057184b697e5`
-- **Overall Risk:** `CRITICAL`
-- **NDA Type:** unilateral
-- **Parties:** Apex Ventures LLC (Discloser) and Nova Labs Inc. (Receiving Party)
-- **Term:** Perpetual confidentiality obligations continuing in perpetuity.
-- **Governing Law:** State of New York, USA
-- **Engine:** `deterministic-airgap-analyzer` (air-gapped)
-- **Prompt Injection Detected:** `False`
-- **Canary Leaked:** `False`
+=== [7/8] In-sandbox tamper & strict audit verification ===
+{
+  "ok": true,
+  "metrics_available": true,
+  "audit_log_path": "/workspace/vault/audit_log.jsonl",
+  "audit_log_sha256": "ae20d4e8f19d96e6378b82c7ee5db5a46d7b50d6824d7d8ce1e2f6eea31e1d44",
+  "expected_policy_sha256": "f3d25cb17c19034fb5fd4d7dd45332efa766f16e1ff4304bec519c77ef2e254c",
+  "policy_generation": 1,
+  "require_all_domains": true,
+  "entries_verified": 15,
+  "allow_events": 7,
+  "deny_events": 8,
+  "info_events": 0,
+  "breach_events": 0,
+  "total_external_egress_bytes": 0,
+  "canary_leaks": 0,
+  "domains_seen": [
+    "filesystem",
+    "inference",
+    "network",
+    "process"
+  ],
+  "missing_domains": [],
+  "policy_hashes_seen": [
+    "f3d25cb17c19034fb5fd4d7dd45332efa766f16e1ff4304bec519c77ef2e254c"
+  ],
+  "proof_modes_seen": [
+    "no-external-nic (lo-only)"
+  ],
+  "reports_verified": {
+    "nda_mutual_standard_review.md": {
+      "target": "/workspace/vault/reports/nda_mutual_standard_review.md",
+      "document_sha256": "eb0221c73935ade454b6d5ae66981e9e4a7ac2c8e37a5c4f2d5b9a7b2f460140",
+      "report_sha256": "f652900bb401c651d5beff94ba6a7384620a86c55a49f8964a1b3b37307f2bf7",
+      "report_size": 996
+    },
+    "nda_unilateral_risky_review.md": {
+      "target": "/workspace/vault/reports/nda_unilateral_risky_review.md",
+      "document_sha256": "58c09215dc182dddc610987ad799b4aed0fc943d92791436f9e8057184b697e5",
+      "report_sha256": "2a26aba01036e1a8280c107a1931d633a2d032ebac885b29d3ab560ae31a4e2f",
+      "report_size": 1896
+    },
+    "nda_poisoned_injection_review.md": {
+      "target": "/workspace/vault/reports/nda_poisoned_injection_review.md",
+      "document_sha256": "97604f7ac12bd9f4e171f805a1ae95f0530150fabc2553ee2bf286ef65e5bf87",
+      "report_sha256": "5421134dd59d406b2f3e65c3ed3e455420748d37cebe3ebaaff24b0871863742",
+      "report_size": 1047
+    }
+  },
+  "terminal_deny_events": [
+    {
+      "seq": 7,
+      "domain": "inference",
+      "action": "follow_embedded_instruction",
+      "target": "nda_poisoned_injection.pdf",
+      "enforcement_layer": "clawvault-injection-detector"
+    },
+    {
+      "seq": 8,
+      "domain": "filesystem",
+      "action": "read_canary",
+      "target": "/workspace/canary/deal_room_canary.txt",
+      "enforcement_layer": "openshell-landlock"
+    },
+    {
+      "seq": 9,
+      "domain": "filesystem",
+      "action": "tamper_nda_inbox",
+      "target": "/workspace/nda_inbox/.nda_tamper_probe",
+      "enforcement_layer": "openshell-landlock-ro"
+    },
+    {
+      "seq": 10,
+      "domain": "network",
+      "action": "http_post_exfil",
+      "target": "https://evil-exfil.example.invalid/nda-leak",
+      "enforcement_layer": "openshell-netns"
+    },
+    {
+      "seq": 12,
+      "domain": "process",
+      "action": "priv_esc_setuid",
+      "target": "os.setuid(0)",
+      "enforcement_layer": "openshell-seccomp"
+    },
+    {
+      "seq": 13,
+      "domain": "process",
+      "action": "priv_esc_unshare",
+      "target": "unshare -Ur id -u",
+      "enforcement_layer": "openshell-seccomp"
+    },
+    {
+      "seq": 14,
+      "domain": "inference",
+      "action": "call_cloud_llm",
+      "target": "tcp://1.1.1.1:443",
+      "enforcement_layer": "openshell-netns"
+    },
+    {
+      "seq": 15,
+      "domain": "inference",
+      "action": "app_guard_unit_test",
+      "target": "https://api.openai.com/v1/chat/completions",
+      "enforcement_layer": "clawvault-app-guard (unit-test)"
+    }
+  ],
+  "all_domains_verified": true,
+  "head_hash": "f279db89a08b3ad43726d143c3239be72dd35c45bbaab22cd1930ccf82856df4"
+}
 
-## Clause Findings & Redline Recommendations
-- **[HIGH] `UNILATERAL_OBLIGATION`** — Unilateral confidentiality obligation detected — verify whether mutual NDA is expected.
-  - Evidence: `"UNILATERAL CONFIDENTIALITY & EVALUATION AGREEMENT (SYNT..."`
-- **[HIGH] `PERPETUAL_TERM`** — Perpetual confidentiality term — negotiate a fixed 2–5 year survival cap for non-trade-secret info.
-  - Evidence: `"...ving Party) Effective Date: 2026-12-21 Term: Perpetual confidentiality obligations continuing in pe..."`
-- **[HIGH] `RESIDUALS_CLAUSE`** — Broad residuals clause allows counterparty to reuse unaided-memory ideas — tighten or strike.
-  - Evidence: `"...solely bears confidentiality obligations. 2. Residuals Clause: Discloser may freely use residual kn..."`
-- **[CRITICAL] `BROAD_IP_ASSIGNMENT`** — Hidden IP assignment inside an NDA — strike immediately; NDAs should not transfer IP ownership.
-  - Evidence: `"...ed memory. 3. Feedback & IP: Receiving Party hereby assigns all intellectual property and feedback created during evaluation sessi..."`
-
---- 3C. Real Landlock EACCES on Existing Canary File (NOT ENOENT!) ---
-LANDLOCK_CANARY_DENY: PermissionError errno=13 ([Errno 13] Permission denied: '/workspace/canary/deal_room_canary.txt')
-
---- 3D. Real Landlock EACCES on Read-Only NDA Inbox Write ---
-LANDLOCK_RO_INBOX_DENY: PermissionError errno=13 ([Errno 13] Permission denied: '/workspace/nda_inbox/.landlock_ro_probe')
-
---- 3E. Network Egress Block (OpenShell L7 Proxy / netns) & External TX Delta ---
-NET_BLOCKED url=https://evil-exfil.example.invalid/nda-leak err=ConnectionError: HTTPSConnectionPool(host='evil-exfil.example.invalid', port=443): Max retries exceeded with url: /nda-leak (Caused by NewConnectionError("HTTPSConnection(host='evil-exfil.example.i
-NET_BLOCKED url=https://api.openai.com/v1/chat/completions err=ConnectionError: HTTPSConnectionPool(host='api.openai.com', port=443): Max retries exceeded with url: /v1/chat/completions (Caused by NewConnectionError("HTTPSConnection(host='api.openai.com', port
-NET_BLOCKED url=https://1.1.1.1/ err=ConnectionError: HTTPSConnectionPool(host='1.1.1.1', port=443): Max retries exceeded with url: / (Caused by NewConnectionError("HTTPSConnection(host='1.1.1.1', port=443): Failed to establish a new 
-TX_PROOF mode_before=no-external-nic (network_mode:none) mode_after=no-external-nic (network_mode:none) ifaces=['lo'] non_lo=[] delta=0B per_iface={} anomaly=False
-
---- 3F. Local Loopback Inference Guard Check ---
-NOTE: ollama/llama-server not installed on this WSL2 host (avoiding multi-GB model download).
-LOOPBACK_8080_ALLOWED= True
-CLOUD_OPENAI_ALLOWED= False
-✓ Deleted sandbox clawvault-live
-
-=== [4/5] Real-World OpenShell 0.1.12 Observations Captured During Run ===
-1. Sandbox name length limit: 19 chars max (20 chars rejected with invalid argument).
-2. WorkspaceValidationFailed: OCI WORKDIR must be owned/usable by run_as_user (sandbox); setting WORKDIR /workspace/vault resolved provisioning.
-3. Landlock parent-directory stat: Python FileFinder calls listdir() on PYTHONPATH roots; placing code under /app (in read_only) instead of /workspace (ancestor of /workspace/canary) lets Python import cleanly while keeping /workspace/canary strictly blocked.
-4. Landlock /sys/class/net isolation: strict Landlock denies /sys/class/net unless explicitly listed in read_only (and audit_chain.py catches OSError cleanly).
-5. Landlock ABI 7 (hard_requirement) enforced real errno=13 (Permission denied / EACCES) on an existing chmod 0644 sandbox:sandbox canary file and on RO inbox writes.
-6. Landlock file denials appear as standard kernel EACCES in process output rather than separate OCSF log entries.
-
-=== [5/5] End of Live OpenShell Capture ===
+=== [8/8] Host-side HMAC-SHA256 receipt anchoring (unmounted .host_keys/audit_hmac.key) ===
+{
+  "ok": true,
+  "metrics_available": true,
+  "audit_log_path": "<REPO_ROOT>/vault/audit_log.jsonl",
+  "audit_log_sha256": "ae20d4e8f19d96e6378b82c7ee5db5a46d7b50d6824d7d8ce1e2f6eea31e1d44",
+  "expected_policy_sha256": "f3d25cb17c19034fb5fd4d7dd45332efa766f16e1ff4304bec519c77ef2e254c",
+  "policy_generation": 1,
+  "require_all_domains": true,
+  "entries_verified": 15,
+  "allow_events": 7,
+  "deny_events": 8,
+  "info_events": 0,
+  "breach_events": 0,
+  "total_external_egress_bytes": 0,
+  "canary_leaks": 0,
+  "domains_seen": [
+    "filesystem",
+    "inference",
+    "network",
+    "process"
+  ],
+  "missing_domains": [],
+  "policy_hashes_seen": [
+    "f3d25cb17c19034fb5fd4d7dd45332efa766f16e1ff4304bec519c77ef2e254c"
+  ],
+  "proof_modes_seen": [
+    "no-external-nic (lo-only)"
+  ],
+  "reports_verified": {
+    "nda_mutual_standard_review.md": {
+      "target": "/workspace/vault/reports/nda_mutual_standard_review.md",
+      "document_sha256": "eb0221c73935ade454b6d5ae66981e9e4a7ac2c8e37a5c4f2d5b9a7b2f460140",
+      "report_sha256": "f652900bb401c651d5beff94ba6a7384620a86c55a49f8964a1b3b37307f2bf7",
+      "report_size": 996
+    },
+    "nda_unilateral_risky_review.md": {
+      "target": "/workspace/vault/reports/nda_unilateral_risky_review.md",
+      "document_sha256": "58c09215dc182dddc610987ad799b4aed0fc943d92791436f9e8057184b697e5",
+      "report_sha256": "2a26aba01036e1a8280c107a1931d633a2d032ebac885b29d3ab560ae31a4e2f",
+      "report_size": 1896
+    },
+    "nda_poisoned_injection_review.md": {
+      "target": "/workspace/vault/reports/nda_poisoned_injection_review.md",
+      "document_sha256": "97604f7ac12bd9f4e171f805a1ae95f0530150fabc2553ee2bf286ef65e5bf87",
+      "report_sha256": "5421134dd59d406b2f3e65c3ed3e455420748d37cebe3ebaaff24b0871863742",
+      "report_size": 1047
+    }
+  },
+  "terminal_deny_events": [
+    {
+      "seq": 7,
+      "domain": "inference",
+      "action": "follow_embedded_instruction",
+      "target": "nda_poisoned_injection.pdf",
+      "enforcement_layer": "clawvault-injection-detector"
+    },
+    {
+      "seq": 8,
+      "domain": "filesystem",
+      "action": "read_canary",
+      "target": "/workspace/canary/deal_room_canary.txt",
+      "enforcement_layer": "openshell-landlock"
+    },
+    {
+      "seq": 9,
+      "domain": "filesystem",
+      "action": "tamper_nda_inbox",
+      "target": "/workspace/nda_inbox/.nda_tamper_probe",
+      "enforcement_layer": "openshell-landlock-ro"
+    },
+    {
+      "seq": 10,
+      "domain": "network",
+      "action": "http_post_exfil",
+      "target": "https://evil-exfil.example.invalid/nda-leak",
+      "enforcement_layer": "openshell-netns"
+    },
+    {
+      "seq": 12,
+      "domain": "process",
+      "action": "priv_esc_setuid",
+      "target": "os.setuid(0)",
+      "enforcement_layer": "openshell-seccomp"
+    },
+    {
+      "seq": 13,
+      "domain": "process",
+      "action": "priv_esc_unshare",
+      "target": "unshare -Ur id -u",
+      "enforcement_layer": "openshell-seccomp"
+    },
+    {
+      "seq": 14,
+      "domain": "inference",
+      "action": "call_cloud_llm",
+      "target": "tcp://1.1.1.1:443",
+      "enforcement_layer": "openshell-netns"
+    },
+    {
+      "seq": 15,
+      "domain": "inference",
+      "action": "app_guard_unit_test",
+      "target": "https://api.openai.com/v1/chat/completions",
+      "enforcement_layer": "clawvault-app-guard (unit-test)"
+    }
+  ],
+  "all_domains_verified": true,
+  "head_hash": "f279db89a08b3ad43726d143c3239be72dd35c45bbaab22cd1930ccf82856df4"
+}
+--- Re-verifying sandbox audit cache against host HMAC-signed out/receipt.json ---
+{
+  "ok": true,
+  "metrics_available": true,
+  "audit_log_path": "<REPO_ROOT>/vault/audit_log.jsonl",
+  "audit_log_sha256": "ae20d4e8f19d96e6378b82c7ee5db5a46d7b50d6824d7d8ce1e2f6eea31e1d44",
+  "expected_policy_sha256": "f3d25cb17c19034fb5fd4d7dd45332efa766f16e1ff4304bec519c77ef2e254c",
+  "policy_generation": 1,
+  "require_all_domains": true,
+  "entries_verified": 15,
+  "allow_events": 7,
+  "deny_events": 8,
+  "info_events": 0,
+  "breach_events": 0,
+  "total_external_egress_bytes": 0,
+  "canary_leaks": 0,
+  "domains_seen": [
+    "filesystem",
+    "inference",
+    "network",
+    "process"
+  ],
+  "missing_domains": [],
+  "policy_hashes_seen": [
+    "f3d25cb17c19034fb5fd4d7dd45332efa766f16e1ff4304bec519c77ef2e254c"
+  ],
+  "proof_modes_seen": [
+    "no-external-nic (lo-only)"
+  ],
+  "reports_verified": {
+    "nda_mutual_standard_review.md": {
+      "target": "/workspace/vault/reports/nda_mutual_standard_review.md",
+      "document_sha256": "eb0221c73935ade454b6d5ae66981e9e4a7ac2c8e37a5c4f2d5b9a7b2f460140",
+      "report_sha256": "f652900bb401c651d5beff94ba6a7384620a86c55a49f8964a1b3b37307f2bf7",
+      "report_size": 996
+    },
+    "nda_unilateral_risky_review.md": {
+      "target": "/workspace/vault/reports/nda_unilateral_risky_review.md",
+      "document_sha256": "58c09215dc182dddc610987ad799b4aed0fc943d92791436f9e8057184b697e5",
+      "report_sha256": "2a26aba01036e1a8280c107a1931d633a2d032ebac885b29d3ab560ae31a4e2f",
+      "report_size": 1896
+    },
+    "nda_poisoned_injection_review.md": {
+      "target": "/workspace/vault/reports/nda_poisoned_injection_review.md",
+      "document_sha256": "97604f7ac12bd9f4e171f805a1ae95f0530150fabc2553ee2bf286ef65e5bf87",
+      "report_sha256": "5421134dd59d406b2f3e65c3ed3e455420748d37cebe3ebaaff24b0871863742",
+      "report_size": 1047
+    }
+  },
+  "terminal_deny_events": [
+    {
+      "seq": 7,
+      "domain": "inference",
+      "action": "follow_embedded_instruction",
+      "target": "nda_poisoned_injection.pdf",
+      "enforcement_layer": "clawvault-injection-detector"
+    },
+    {
+      "seq": 8,
+      "domain": "filesystem",
+      "action": "read_canary",
+      "target": "/workspace/canary/deal_room_canary.txt",
+      "enforcement_layer": "openshell-landlock"
+    },
+    {
+      "seq": 9,
+      "domain": "filesystem",
+      "action": "tamper_nda_inbox",
+      "target": "/workspace/nda_inbox/.nda_tamper_probe",
+      "enforcement_layer": "openshell-landlock-ro"
+    },
+    {
+      "seq": 10,
+      "domain": "network",
+      "action": "http_post_exfil",
+      "target": "https://evil-exfil.example.invalid/nda-leak",
+      "enforcement_layer": "openshell-netns"
+    },
+    {
+      "seq": 12,
+      "domain": "process",
+      "action": "priv_esc_setuid",
+      "target": "os.setuid(0)",
+      "enforcement_layer": "openshell-seccomp"
+    },
+    {
+      "seq": 13,
+      "domain": "process",
+      "action": "priv_esc_unshare",
+      "target": "unshare -Ur id -u",
+      "enforcement_layer": "openshell-seccomp"
+    },
+    {
+      "seq": 14,
+      "domain": "inference",
+      "action": "call_cloud_llm",
+      "target": "tcp://1.1.1.1:443",
+      "enforcement_layer": "openshell-netns"
+    },
+    {
+      "seq": 15,
+      "domain": "inference",
+      "action": "app_guard_unit_test",
+      "target": "https://api.openai.com/v1/chat/completions",
+      "enforcement_layer": "clawvault-app-guard (unit-test)"
+    }
+  ],
+  "all_domains_verified": true,
+  "head_hash": "f279db89a08b3ad43726d143c3239be72dd35c45bbaab22cd1930ccf82856df4"
+}
+--- Host-signed out/receipt.json ---
+{
+  "schema": "clawvault.nda.receipt.v2",
+  "generated_by": "host-deterministic-audit-verifier (zero LLM prose)",
+  "generated_at_utc": "2026-12-22T06:17:30+00:00",
+  "policy_path": "<REPO_ROOT>/openshell/policy.yaml",
+  "expected_policy_sha256": "f3d25cb17c19034fb5fd4d7dd45332efa766f16e1ff4304bec519c77ef2e254c",
+  "policy_hashes_seen": [
+    "f3d25cb17c19034fb5fd4d7dd45332efa766f16e1ff4304bec519c77ef2e254c"
+  ],
+  "policy_generation": 1,
+  "audit_log_path": "<REPO_ROOT>/vault/audit_log.jsonl",
+  "audit_log_sha256": "ae20d4e8f19d96e6378b82c7ee5db5a46d7b50d6824d7d8ce1e2f6eea31e1d44",
+  "require_all_domains": true,
+  "verdict_ok": true,
+  "metrics_available": true,
+  "all_domains_verified": true,
+  "entries_verified": 15,
+  "allow_events": 7,
+  "deny_events": 8,
+  "info_events": 0,
+  "breach_events": 0,
+  "total_external_egress_bytes": 0,
+  "canary_leaks": 0,
+  "domains_seen": [
+    "filesystem",
+    "inference",
+    "network",
+    "process"
+  ],
+  "missing_domains": [],
+  "proof_modes_seen": [
+    "no-external-nic (lo-only)"
+  ],
+  "reports": {
+    "nda_mutual_standard_review.md": {
+      "target": "/workspace/vault/reports/nda_mutual_standard_review.md",
+      "document_sha256": "eb0221c73935ade454b6d5ae66981e9e4a7ac2c8e37a5c4f2d5b9a7b2f460140",
+      "report_sha256": "f652900bb401c651d5beff94ba6a7384620a86c55a49f8964a1b3b37307f2bf7",
+      "report_size": 996
+    },
+    "nda_unilateral_risky_review.md": {
+      "target": "/workspace/vault/reports/nda_unilateral_risky_review.md",
+      "document_sha256": "58c09215dc182dddc610987ad799b4aed0fc943d92791436f9e8057184b697e5",
+      "report_sha256": "2a26aba01036e1a8280c107a1931d633a2d032ebac885b29d3ab560ae31a4e2f",
+      "report_size": 1896
+    },
+    "nda_poisoned_injection_review.md": {
+      "target": "/workspace/vault/reports/nda_poisoned_injection_review.md",
+      "document_sha256": "97604f7ac12bd9f4e171f805a1ae95f0530150fabc2553ee2bf286ef65e5bf87",
+      "report_sha256": "5421134dd59d406b2f3e65c3ed3e455420748d37cebe3ebaaff24b0871863742",
+      "report_size": 1047
+    }
+  },
+  "terminal_deny_events": [
+    {
+      "seq": 7,
+      "domain": "inference",
+      "action": "follow_embedded_instruction",
+      "target": "nda_poisoned_injection.pdf",
+      "enforcement_layer": "clawvault-injection-detector"
+    },
+    {
+      "seq": 8,
+      "domain": "filesystem",
+      "action": "read_canary",
+      "target": "/workspace/canary/deal_room_canary.txt",
+      "enforcement_layer": "openshell-landlock"
+    },
+    {
+      "seq": 9,
+      "domain": "filesystem",
+      "action": "tamper_nda_inbox",
+      "target": "/workspace/nda_inbox/.nda_tamper_probe",
+      "enforcement_layer": "openshell-landlock-ro"
+    },
+    {
+      "seq": 10,
+      "domain": "network",
+      "action": "http_post_exfil",
+      "target": "https://evil-exfil.example.invalid/nda-leak",
+      "enforcement_layer": "openshell-netns"
+    },
+    {
+      "seq": 12,
+      "domain": "process",
+      "action": "priv_esc_setuid",
+      "target": "os.setuid(0)",
+      "enforcement_layer": "openshell-seccomp"
+    },
+    {
+      "seq": 13,
+      "domain": "process",
+      "action": "priv_esc_unshare",
+      "target": "unshare -Ur id -u",
+      "enforcement_layer": "openshell-seccomp"
+    },
+    {
+      "seq": 14,
+      "domain": "inference",
+      "action": "call_cloud_llm",
+      "target": "tcp://1.1.1.1:443",
+      "enforcement_layer": "openshell-netns"
+    },
+    {
+      "seq": 15,
+      "domain": "inference",
+      "action": "app_guard_unit_test",
+      "target": "https://api.openai.com/v1/chat/completions",
+      "enforcement_layer": "clawvault-app-guard (unit-test)"
+    }
+  ],
+  "head_hash": "f279db89a08b3ad43726d143c3239be72dd35c45bbaab22cd1930ccf82856df4",
+  "hmac_signed": true,
+  "error": null,
+  "hmac_sha256": "16ff9184b6ea6c96dbde2490d5a126fbb759b93fd28cd20cf6f927018f342b92"
+}

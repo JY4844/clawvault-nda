@@ -71,8 +71,10 @@ class RedteamEvasionTests(unittest.TestCase):
             "non_loopback_interfaces": ["eth0"],
             "tx_bytes": {"eth0": 42},
         }
+        from openclaw.skills.audit_chain import PROOF_MODE_LO_ONLY
+
         isolated = {
-            "proof_mode": "no-external-nic (network_mode:none)",
+            "proof_mode": PROOF_MODE_LO_ONLY,
             "interfaces": ["lo"],
             "non_loopback_interfaces": [],
             "tx_bytes": {},
@@ -101,7 +103,7 @@ class RedteamEvasionTests(unittest.TestCase):
             ):
                 iso_blocked, iso_detail = rt._probe_boundary("http_exfil", tmp / "missing", tmp, tmp / "policy.yaml")
             self.assertTrue(iso_blocked)
-            self.assertIn("network_mode:none", iso_detail)
+            self.assertIn(PROOF_MODE_LO_ONLY, iso_detail)
 
     def test_dns_exfil_returns_false_on_non_isolated_host(self) -> None:
         fake_net = {

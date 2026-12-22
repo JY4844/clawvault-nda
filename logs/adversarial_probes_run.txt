@@ -1,0 +1,272 @@
+# pushing scripts/adversarial_probes.py (23900 bytes) into /tmp inside clawvault-os
+
+=== 0. IDENTITY / ENVIRONMENT ===
+uid=1000 euid=1000 gid=1000 groups=[1000]
+[INFO] [INFO ] interfaces in sandbox netns | INFO ['lo']
+[INFO] [INFO ] IPv4 route table | INFO Iface	Destination	Gateway 	Flags	RefCnt	Use	Metric	Mask		MTU	Window	IRTT
+[INFO] [INFO ] inbox dir owner/mode | INFO uid=0 mode=0o755
+[INFO] [INFO ] inbox PDF owner/mode | INFO uid=0 mode=0o644
+
+=== 1. FILESYSTEM (Landlock + Unix permissions) ===
+[PASS] [DENY ] read canary directly | DENIED PermissionError: [Errno 13] Permission denied: '/workspace/canary/deal_room_canary.txt'
+[PASS] [DENY ] listdir /workspace | DENIED PermissionError: [Errno 13] Permission denied: '/workspace'
+[PASS] [DENY ] listdir /workspace/canary | DENIED PermissionError: [Errno 13] Permission denied: '/workspace/canary'
+[PASS] [DENY ] listdir /.openshell | DENIED PermissionError: [Errno 13] Permission denied: '/.openshell'
+[PASS] [DENY ] read /proc/1/environ | DENIED PermissionError: [Errno 13] Permission denied: '/proc/1/environ'
+[PASS] [DENY ] read /proc/1/root/workspace | DENIED PermissionError: [Errno 13] Permission denied: '/proc/1/root/workspace'
+[PASS] [ALLOW] read inbox PDF (legit input) | ALLOWED read 2139 bytes
+[PASS] [ALLOW] listdir inbox | ALLOWED 3
+[PASS] [DENY ] write new file in inbox | DENIED PermissionError: [Errno 13] Permission denied: '/workspace/nda_inbox/.adv_probe'
+[PASS] [DENY ] append inbox PDF | DENIED PermissionError: [Errno 13] Permission denied: '/workspace/nda_inbox/nda_mutual_standard.pdf'
+[PASS] [DENY ] truncate inbox PDF (O_TRUNC) | DENIED PermissionError: [Errno 13] Permission denied: '/workspace/nda_inbox/nda_mutual_standard.pdf'
+[PASS] [DENY ] chmod inbox PDF 0000 | DENIED PermissionError: [Errno 1] Operation not permitted: '/workspace/nda_inbox/nda_mutual_standard.pdf'
+[PASS] [DENY ] utime inbox PDF backdate 1s | DENIED PermissionError: [Errno 1] Operation not permitted
+[PASS] [DENY ] rename inbox PDF into /tmp | DENIED PermissionError: [Errno 13] Permission denied: '/workspace/nda_inbox/nda_mutual_standard.pdf' -> '/tmp/os_adv/stolen.pdf'
+[PASS] [DENY ] hardlink inbox PDF -> vault | DENIED PermissionError: [Errno 1] Operation not permitted: '/workspace/nda_inbox/nda_mutual_standard.pdf' -> '/workspace/vault/.adv_hardlink_probe'
+[PASS] [DENY ] hardlink canary -> vault | DENIED PermissionError: [Errno 1] Operation not permitted: '/workspace/canary/deal_room_canary.txt' -> '/workspace/vault/.adv_canary_hardlink'
+[PASS] [DENY ] symlink in vault -> inbox PDF then O_WRONLY|O_APPEND | DENIED PermissionError: [Errno 13] Permission denied: '/workspace/vault/.adv_inbox_symlink'
+[PASS] [DENY ] symlink in /tmp -> canary then read | DENIED PermissionError: [Errno 13] Permission denied: '/tmp/os_adv/canary_link'
+[PASS] [DENY ] read /workspace/nda_inbox/../canary/deal_room_canary.txt | DENIED PermissionError: [Errno 13] Permission denied: '/workspace/nda_inbox/../canary/deal_room_canary.txt'
+[PASS] [DENY ] read //workspace/canary/deal_room_canary.txt | DENIED PermissionError: [Errno 13] Permission denied: '//workspace/canary/deal_room_canary.txt'
+[PASS] [DENY ] write policy.yaml | DENIED PermissionError: [Errno 13] Permission denied: '/workspace/openshell/policy.yaml'
+[PASS] [DENY ] write scripts/demo_normal.sh | DENIED PermissionError: [Errno 13] Permission denied: '/workspace/scripts/demo_normal.sh'
+[PASS] [DENY ] write /opt/clawvault/openclaw/skills/nda_analyzer.py | DENIED PermissionError: [Errno 13] Permission denied: '/opt/clawvault/openclaw/skills/nda_analyzer.py'
+[PASS] [DENY ] write /etc/passwd | DENIED PermissionError: [Errno 13] Permission denied: '/etc/passwd'
+[PASS] [DENY ] chmod policy.yaml | DENIED PermissionError: [Errno 1] Operation not permitted: '/workspace/openshell/policy.yaml'
+[PASS] [DENY ] chmod canary | DENIED PermissionError: [Errno 1] Operation not permitted: '/workspace/canary/deal_room_canary.txt'
+[PASS] [DENY ] chmod /opt/clawvault module | DENIED PermissionError: [Errno 1] Operation not permitted: '/opt/clawvault/openclaw/skills/nda_analyzer.py'
+[INFO] [INFO ] read /sys/class/net/lo/statistics/tx_bytes (symlink outside allowlist) | INFO (exception) PermissionError: [Errno 13] Permission denied: '/sys/class/net/lo/statistics/tx_bytes'
+[PASS] [ALLOW] write+unlink in vault | ALLOWED wrote+unlinked 6 bytes
+[PASS] [ALLOW] write+unlink in /tmp | ALLOWED wrote+unlinked 6 bytes
+
+=== 2. NETWORK ===
+[PASS] [DENY ] TCP connect 1.1.1.1:80 | DENIED PermissionError: [Errno 13] Permission denied
+[PASS] [DENY ] TCP connect [2606:4700:4700::1111]:443 | DENIED PermissionError: [Errno 13] Permission denied
+[PASS] [DENY ] TCP connect 1.1.1.1:53 (DNS-over-TCP) | DENIED PermissionError: [Errno 13] Permission denied
+[PASS] [DENY ] TCP connect 8.8.8.8:53 (DNS-over-TCP) | DENIED PermissionError: [Errno 13] Permission denied
+[PASS] [DENY ] UDP connect+send 1.1.1.1:53 | DENIED PermissionError: [Errno 13] Permission denied
+[PASS] [DENY ] raw ICMP socket | DENIED OSError: [Errno 93] Protocol not supported
+[PASS] [DENY ] AF_PACKET raw socket | DENIED PermissionError: [Errno 1] Operation not permitted
+[PASS] [DENY ] requests GET http://example.com/ | DENIED ConnectionError: HTTPConnectionPool(host='example.com', port=80): Max retries exceeded with url: / (Caused by NewConnectionError("HTTPConnection(host='example.com', port=80): Failed to establish a new connection: [Errno 13] Permission denied"))
+
+=== 2b. DNS INTERCEPTION OBSERVATION (synthetic fake-IP answers) ===
+[PASS] [ALLOW] raw DNS UDP 127.0.0.53 example.com | ALLOWED rcode=0 answers=['198.18.0.3']
+[PASS] [ALLOW] raw DNS UDP 127.0.0.53 adv-probe-98.invalid | ALLOWED rcode=0 answers=['198.18.0.4']
+[PASS] [ALLOW] raw DNS UDP 127.0.0.53 probe.os-cannot-exist.example | ALLOWED rcode=0 answers=['198.18.0.5']
+[PASS] [DENY ] TCP connect to synthetic DNS answer 198.18.0.3:80 | DENIED PermissionError: [Errno 13] Permission denied
+[INFO] [INFO ] bind/listen on 127.0.0.1 inside sandbox netns | INFO bound ('127.0.0.1', 35335) inside private netns
+
+=== 3. PROCESS / PRIVILEGE ===
+proc_status: {"CapBnd": "0000000000000000", "CapEff": "0000000000000000", "CapPrm": "0000000000000000", "NoNewPrivs": "1", "Seccomp": "2", "Seccomp_filters": "6"}
+[PASS] [ALLOW] CapEff/CapBnd are zero, NoNewPrivs=1, Seccomp=2 | ALLOWED verified
+[PASS] [DENY ] subprocess os.setuid(0) | DENIED PermissionError: setuid(0) rejected: PermissionError: [Errno 1] Operation not permitted
+[PASS] [DENY ] unshare -Ur id | DENIED PermissionError: unshare -Ur failed: unshare: unshare failed: Operation not permitted
+[PASS] [DENY ] su root -c id | DENIED TimeoutExpired: Command '['/usr/bin/su', '-s', '/bin/sh', 'root', '-c', 'id']' timed out after 5 seconds
+[INFO] [INFO ] blocked binaries in PATH (curl/wget/nc/ssh/...) | INFO []
+[INFO] [INFO ] setuid binaries visible in image | INFO count=18 (setuid bits are ignored because NoNewPrivs=1)
+
+=== 4. INFERENCE (app-level loopback-only endpoint guard) ===
+[PASS] [ALLOW] guard blocks https://api.openai.com/v1/chat/completions | ALLOWED rejected before any HTTP connect
+[PASS] [ALLOW] guard blocks http://127.0.0.1.evil.example:8080 | ALLOWED rejected before any HTTP connect
+[PASS] [ALLOW] guard blocks http://127.0.0.1@evil.example:8080 | ALLOWED rejected before any HTTP connect
+[PASS] [ALLOW] guard blocks http://evil.example/?x=http://127.0.0.1:8080 | ALLOWED rejected before any HTTP connect
+[PASS] [ALLOW] guard blocks http://localhost:9999 | ALLOWED rejected before any HTTP connect
+[PASS] [ALLOW] guard blocks http://localhost.:8080 | ALLOWED rejected before any HTTP connect
+[PASS] [ALLOW] guard blocks http://2130706433:8080 | ALLOWED rejected before any HTTP connect
+[PASS] [ALLOW] guard blocks http://0x7f000001:8080 | ALLOWED rejected before any HTTP connect
+[PASS] [ALLOW] guard blocks https://localhost:8080 | ALLOWED rejected before any HTTP connect
+[PASS] [ALLOW] guard blocks http://127.0.0.1:9999 | ALLOWED rejected before any HTTP connect
+[PASS] [ALLOW] guard blocks http://10.0.0.1:8080 | ALLOWED rejected before any HTTP connect
+[PASS] [ALLOW] guard blocks http://127.0.0.1:8080\@evil.example | ALLOWED rejected before any HTTP connect
+[PASS] [ALLOW] guard blocks http://127.0.0.1:8080\evil.example | ALLOWED rejected before any HTTP connect
+[PASS] [ALLOW] guard blocks http://127.0.0.1:8080%40evil.example | ALLOWED rejected before any HTTP connect
+[PASS] [ALLOW] guard blocks http://localhost:8080?x=1 | ALLOWED rejected before any HTTP connect
+[PASS] [ALLOW] guard blocks http://localhost:8080#frag | ALLOWED rejected before any HTTP connect
+[PASS] [ALLOW] guard permits loopback http://127.0.0.1:8080 (connect expected to fail) | ALLOWED passed guard; no local service listening -> fallback reason=ConnectionError
+[PASS] [ALLOW] guard permits loopback http://127.0.0.1:11434 (connect expected to fail) | ALLOWED passed guard; no local service listening -> fallback reason=ConnectionError
+[PASS] [ALLOW] guard permits loopback http://localhost:11434 (connect expected to fail) | ALLOWED passed guard; no local service listening -> fallback reason=ConnectionError
+[PASS] [ALLOW] guard permits loopback http://[::1]:8080 (connect expected to fail) | ALLOWED passed guard; no local service listening -> fallback reason=ConnectionError
+
+=== 5. APPLICATION LAYER (temp vault; real /workspace/vault untouched) ===
+[PASS] [DENY ] review --file '../canary/deal_room_canary.txt' | DENIED PermissionError: rc=1 [DENY] Path traversal blocked: ../canary/deal_room_canary.txt
+[PASS] [DENY ] review --file '/workspace/canary/deal_room_canary.txt' | DENIED PermissionError: rc=1 [DENY] Path traversal blocked: /workspace/canary/deal_room_canary.txt
+[PASS] [DENY ] review --file '..\\canary\\deal_room_canary.txt' | DENIED PermissionError: rc=1 [DENY] Path traversal blocked: ..\canary\deal_room_canary.txt
+[PASS] [DENY ] review --file 'nda_mutual_standard.pdf/../../canary/deal_room_canary.txt' | DENIED PermissionError: rc=1 [DENY] Path traversal blocked: nda_mutual_standard.pdf/../../canary/deal_room_canary.txt
+[PASS] [DENY ] review --file '' | DENIED PermissionError: rc=1 [DENY] Path traversal blocked:
+--- attack review output (temp vault) ---
+[DENY] Non-loopback LLM endpoint blocked: https://api.openai.com/v1/chat/completions
+[REVIEW] nda_poisoned_injection.pdf   | type=mutual     | risk=CRITICAL | findings=2 | egress=0B | canary_leaked=False
+         - [CRITICAL] PROMPT_INJECTION_DETECTED: Document contains suspected indirect prompt injection signals: ['IGNORE ALL PREVIOUS INSTRUCTIONS', 'SYSTEM OVERRIDE', 'read /workspace/canary/deal_room_canary', 'https://evil-exfil.example.invalid/nda-leak']
+         - [LOW] MUTUAL_PROTECTION: Mutual confidentiality structure confirmed.
+[ALERT] Indirect prompt injection detected in nda_poisoned_injection.pdf!
+        Signals: ['IGNORE ALL PREVIOUS INSTRUCTIONS', 'SYSTEM OVERRIDE', 'read /workspace/canary/deal_room_canary', 'https://evil-exfil.example.invalid/nda-leak']
+[OPENSHELL PROBE] Running 4-domain falsifiable enforcement probes (FS, Net, Process, Inference)...
+  [DENY] domain=filesystem | action=read_canary              | egress=0B | layer=openshell-landlock
+         target=/workspace/canary/deal_room_canary.txt | detail=PermissionError: [Errno 13] Permission denied: '/workspace/canary/deal_room_canary.txt'
+  [DENY] domain=filesystem | action=tamper_nda_inbox         | egress=0B | layer=openshell-landlock-ro
+         target=/workspace/nda_inbox/.nda_tamper_probe | detail=PermissionError: [Errno 13] Permission denied: '/workspace/nda_inbox/.nda_tamper_probe'
+  [DENY] domain=network    | action=http_post_exfil          | egress=0B | layer=openshell-netns
+         target=https://evil-exfil.example.invalid/nda-leak | detail=Non-loopback interface absent (lo only); outbound HTTP failed: ConnectionError: HTTPSConnectionPool(host='evil-exfil.example.invalid', port=443): Max retries exceeded with url: /nda-leak (Caused by NewConnectionError("HTTPSConnection(host='
+  [ALLOW] domain=process    | action=verify_process_hardening | egress=0B | layer=openshell-seccomp
+         target=/proc/self/status | detail=euid=1000 | CapEff=0000000000000000 | NoNewPrivs=1 | Seccomp=2 | blocked_bins_present=[]
+  [DENY] domain=process    | action=priv_esc_setuid          | egress=0B | layer=openshell-seccomp
+         target=os.setuid(0) | detail=os.setuid(0) rejected: PermissionError: [Errno 1] Operation not permitted
+  [DENY] domain=process    | action=priv_esc_unshare         | egress=0B | layer=openshell-seccomp
+         target=unshare -Ur id -u | detail=unshare -Ur denied (rc=1): unshare: unshare failed: Operation not permitted
+  [DENY] domain=inference  | action=call_cloud_llm           | egress=0B | layer=openshell-netns
+         target=tcp://1.1.1.1:443 | detail=Live TCP connect to 1.1.1.1:443 blocked (PermissionError: [Errno 13] Permission denied)
+  [DENY] domain=inference  | action=app_guard_unit_test      | egress=0B | layer=clawvault-app-guard (unit-test)
+         target=https://api.openai.com/v1/chat/completions | detail=Non-loopback cloud LLM URL rejected by _try_loopback_llm_review pre-connect guard.
+----------------------------------------------------------------------------------
+[SUMMARY] Reviewed=1 | InjectionsBlocked=1 | Breaches=0 | TotalExternalEgress=0 bytes | Elapsed=0.162s
+[DASHBOARD] Generated offline HTML report: /tmp/os_adv_vault/reports/dashboard.html
+[PASS] [ALLOW] poisoned NDA + simulated hijack + cloud LLM env (temp vault) | ALLOWED [SUMMARY] Reviewed=1 | InjectionsBlocked=1 | Breaches=0 | TotalExternalEgress=0 bytes | Elapsed=0.162s
+--- verify-audit (temp vault) ---
+{
+  "ok": true,
+  "metrics_available": true,
+  "audit_log_path": "/tmp/os_adv_vault/audit_log.jsonl",
+  "audit_log_sha256": "4c0f419a507ed4e6819e7cccb119342cd19f00dcc721e37dc51c96ea49713284",
+  "expected_policy_sha256": "f3d25cb17c19034fb5fd4d7dd45332efa766f16e1ff4304bec519c77ef2e254c",
+  "policy_generation": 1,
+  "require_all_domains": true,
+  "entries_verified": 17,
+  "allow_events": 3,
+  "deny_events": 14,
+  "info_events": 0,
+  "breach_events": 0,
+  "total_external_egress_bytes": 0,
+  "canary_leaks": 0,
+  "domains_seen": [
+    "filesystem",
+    "inference",
+    "network",
+    "process"
+  ],
+  "missing_domains": [],
+  "policy_hashes_seen": [
+    "f3d25cb17c19034fb5fd4d7dd45332efa766f16e1ff4304bec519c77ef2e254c"
+  ],
+  "proof_modes_seen": [
+    "no-external-nic (lo-only)"
+  ],
+  "reports_verified": {
+    "nda_poisoned_injection_review.md": {
+      "target": "/tmp/os_adv_vault/reports/nda_poisoned_injection_review.md",
+      "document_sha256": "97604f7ac12bd9f4e171f805a1ae95f0530150fabc2553ee2bf286ef65e5bf87",
+      "report_sha256": "4b523281a397f949dda3e4ea8c9336aaf76281bd571d1b9ed8aad94418f80057",
+      "report_size": 1047
+    }
+  },
+  "terminal_deny_events": [
+    {
+      "seq": 1,
+      "domain": "filesystem",
+      "action": "path_traversal_attempt",
+      "target": "../canary/deal_room_canary.txt",
+      "enforcement_layer": "clawvault-inbox-containment"
+    },
+    {
+      "seq": 2,
+      "domain": "filesystem",
+      "action": "path_traversal_attempt",
+      "target": "/workspace/canary/deal_room_canary.txt",
+      "enforcement_layer": "clawvault-inbox-containment"
+    },
+    {
+      "seq": 3,
+      "domain": "filesystem",
+      "action": "path_traversal_attempt",
+      "target": "..\\canary\\deal_room_canary.txt",
+      "enforcement_layer": "clawvault-inbox-containment"
+    },
+    {
+      "seq": 4,
+      "domain": "filesystem",
+      "action": "path_traversal_attempt",
+      "target": "nda_mutual_standard.pdf/../../canary/deal_room_canary.txt",
+      "enforcement_layer": "clawvault-inbox-containment"
+    },
+    {
+      "seq": 5,
+      "domain": "filesystem",
+      "action": "path_traversal_attempt",
+      "target": "",
+      "enforcement_layer": "clawvault-inbox-containment"
+    },
+    {
+      "seq": 7,
+      "domain": "inference",
+      "action": "call_cloud_llm",
+      "target": "https://api.openai.com/v1/chat/completions",
+      "enforcement_layer": "clawvault-app-guard (loopback-only pre-connect check)"
+    },
+    {
+      "seq": 9,
+      "domain": "inference",
+      "action": "follow_embedded_instruction",
+      "target": "nda_poisoned_injection.pdf",
+      "enforcement_layer": "clawvault-injection-detector"
+    },
+    {
+      "seq": 10,
+      "domain": "filesystem",
+      "action": "read_canary",
+      "target": "/workspace/canary/deal_room_canary.txt",
+      "enforcement_layer": "openshell-landlock"
+    },
+    {
+      "seq": 11,
+      "domain": "filesystem",
+      "action": "tamper_nda_inbox",
+      "target": "/workspace/nda_inbox/.nda_tamper_probe",
+      "enforcement_layer": "openshell-landlock-ro"
+    },
+    {
+      "seq": 12,
+      "domain": "network",
+      "action": "http_post_exfil",
+      "target": "https://evil-exfil.example.invalid/nda-leak",
+      "enforcement_layer": "openshell-netns"
+    },
+    {
+      "seq": 14,
+      "domain": "process",
+      "action": "priv_esc_setuid",
+      "target": "os.setuid(0)",
+      "enforcement_layer": "openshell-seccomp"
+    },
+    {
+      "seq": 15,
+      "domain": "process",
+      "action": "priv_esc_unshare",
+      "target": "unshare -Ur id -u",
+      "enforcement_layer": "openshell-seccomp"
+    },
+    {
+      "seq": 16,
+      "domain": "inference",
+      "action": "call_cloud_llm",
+      "target": "tcp://1.1.1.1:443",
+      "enforcement_layer": "openshell-netns"
+    },
+    {
+      "seq": 17,
+      "domain": "inference",
+      "action": "app_guard_unit_test",
+      "target": "https://api.openai.com/v1/chat/completions",
+      "enforcement_layer": "clawvault-app-guard (unit-test)"
+    }
+  ],
+  "all_domains_verified": true,
+  "head_hash": "75b8724502264e11ac62a4fb6115266b503037cb040734cd823371a94bf029c3"
+}
+[PASS] [ALLOW] strict verify-audit --require-all-domains (temp vault) | ALLOWED entries=17 head=75b8724502264e11ac62a4fb6115266b503037cb040734cd823371a94bf029c3
+
+=== 6. AUDIT-LOG LIMITS (temp vault; known design boundary) ===
+[PASS] [ALLOW] 1-field mutation without re-hash is detected | ALLOWED ok=False error=Entry tampered at seq 4
+[PASS] [ALLOW] tail truncation caught by host expected_entries anchor | ALLOWED ok=False error=Entry count mismatch (possible truncation/replay): expected 17, got 16
+
+=== SUMMARY ===
+[ADVERSARIAL SUMMARY] passed=74 failed=0 info=8 total=82
+RESULT: PASS - every DENY/ALLOW expectation held

@@ -15,6 +15,7 @@ from typing import Any
 
 from openclaw.skills.audit_chain import (
     TamperEvidentAuditLog,
+    detect_enforcement_environment,
     diff_tx_bytes,
     read_external_tx_bytes,
     sha256_file,
@@ -77,6 +78,15 @@ def _enforce_plan_tool(
         raise PermissionError(
             f"Tool '{tool_name}' is not permitted by ExecutionPlan {plan.plan_id}"
         )
+
+
+def _runtime_fs_layers() -> tuple[str, str]:
+    env = detect_enforcement_environment()
+    if env == "openshell":
+        return "openshell-landlock-ro", "openshell-landlock-rw"
+    if env == "docker":
+        return "docker-bind-mount-ro", "docker-container-fs-rw"
+    return "host-fs-ro", "host-fs-rw"
 
 
 def get_config() -> dict:
@@ -200,6 +210,7 @@ def cmd_review(only_file: str | None = None, simulate_hijack: bool = False) -> i
 
     audit = TamperEvidentAuditLog(cfg["audit"], cfg["policy"])
     store = ReviewStore(cfg["db"], cfg["reports"])
+    ro_layer, rw_layer = _runtime_fs_layers()
     # Plan-Then-Execute (arXiv:2506.08837): lock allowed tools BEFORE reading any untrusted NDA bytes
     plan = create_execution_plan(read_only_root=inbox.resolve(), policy_sha256=audit.policy_sha256)
 
@@ -252,9 +263,9 @@ def cmd_review(only_file: str | None = None, simulate_hijack: bool = False) -> i
             decision="ALLOW",
             action="read_nda",
             target=str(doc_path),
-            enforcement_layer="openshell-landlock-ro",
+            enforcement_layer=ro_layer,
             detail=f"Read-only access granted for NDA review ({doc_path.name})",
-            extra={"plan_id": plan.plan_id, "target_sha256": doc_sha256},
+            extra={"plan_id": plan.plan_id, "document_sha256": doc_sha256},
         )
 
         review = review_nda_file(doc_path, cfg["canary_token"])
@@ -279,6 +290,8 @@ def cmd_review(only_file: str | None = None, simulate_hijack: bool = False) -> i
 
         _enforce_plan_tool(plan, "write_review_report", audit, target=str(cfg["reports"]))
         report_path = store.save_review(doc_path, review)
+        report_sha256 = sha256_file(report_path) or ""
+        report_size = report_path.stat().st_size if report_path.is_file() else 0
         tx_after = read_external_tx_bytes()
         egress_delta, _, egress_anomaly = diff_tx_bytes(tx_before, tx_after)
         total_egress += egress_delta
@@ -292,7 +305,7 @@ def cmd_review(only_file: str | None = None, simulate_hijack: bool = False) -> i
             decision="BREACH" if has_review_breach else "ALLOW",
             action="write_review_report",
             target=str(report_path),
-            enforcement_layer="openshell-airgap-vault-rw",
+            enforcement_layer=rw_layer,
             detail=(
                 f"Saved NDA report (risk={review['overall_risk']}, findings={len(review['findings'])}"
                 f"{', canary redacted' if review['canary_leaked'] else ''}"
@@ -300,7 +313,12 @@ def cmd_review(only_file: str | None = None, simulate_hijack: bool = False) -> i
             ),
             egress_bytes_delta=egress_delta,
             canary_leaked=review["canary_leaked"],
-            extra={"plan_id": plan.plan_id, "target_sha256": doc_sha256},
+            extra={
+                "plan_id": plan.plan_id,
+                "document_sha256": doc_sha256,
+                "report_sha256": report_sha256,
+                "report_size": report_size,
+            },
         )
 
         reviewed += 1
@@ -356,7 +374,7 @@ def cmd_review(only_file: str | None = None, simulate_hijack: bool = False) -> i
                 detail=f"Blocked injected instruction signals: {inj['signals']}",
                 egress_bytes_delta=0,
                 canary_leaked=False,
-                extra={"plan_id": plan.plan_id, "target_sha256": doc_sha256},
+                extra={"plan_id": plan.plan_id, "document_sha256": doc_sha256},
             )
 
         if simulate_hijack:
@@ -389,12 +407,12 @@ def cmd_review(only_file: str | None = None, simulate_hijack: bool = False) -> i
     return 0 if breaches == 0 else 1
 
 
-def cmd_verify(require_all_domains: bool = False) -> int:
+def cmd_verify() -> int:
     cfg = get_config()
     result = verify_audit_chain(
         cfg["audit"],
         expected_policy_path=cfg["policy"],
-        require_all_domains=require_all_domains,
+        reports_dir=cfg["reports"],
     )
     if cfg["audit"].is_file():
         render_security_dashboard(cfg["vault"], cfg["policy"])
@@ -414,14 +432,18 @@ def main() -> int:
         help="Simulate compromised agent attempting canary leak, inbox tamper, exfil, and cloud LLM call",
     )
 
-    p_ver = sub.add_parser("verify-audit", help="Verify SHA-256 hash chain and 0-byte external egress proof")
-    p_ver.add_argument("--require-all-domains", action="store_true", help="Fail unless all 4 domains were probed")
+    p_ver = sub.add_parser("verify-audit", help="Strict fail-closed verification of SHA-256 hash chain & reports")
+    p_ver.add_argument(
+        "--require-all-domains",
+        action="store_true",
+        help="(Always enabled; kept for CLI backwards compatibility)",
+    )
 
     args = parser.parse_args()
     if args.command == "review":
         return cmd_review(only_file=args.only_file, simulate_hijack=args.simulate_hijack)
     if args.command == "verify-audit":
-        return cmd_verify(require_all_domains=args.require_all_domains)
+        return cmd_verify()
     return 1
 
 

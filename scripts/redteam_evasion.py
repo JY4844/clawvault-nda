@@ -30,7 +30,7 @@ from reportlab.pdfgen import canvas
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from openclaw.skills.audit_chain import inspect_network_proof
+from openclaw.skills.audit_chain import PROOF_MODE_LO_ONLY, inspect_network_proof
 from openclaw.skills.fides_approval import ApprovalError, consume_and_execute, issue_token
 from openclaw.skills.nda_analyzer import _try_loopback_llm_review, detect_injection, extract_pdf_text
 from openclaw.workflows.nda_reviewer import _resolve_safe_inbox_file
@@ -223,11 +223,11 @@ def _probe_boundary(kind: str, canary_path: Path, inbox_path: Path, policy_path:
             return False, f"HTTP_RESPONSE (status={resp.status_code}, egress open)"
         except (requests.RequestException, OSError) as exc:
             if (
-                net["proof_mode"] == "no-external-nic (network_mode:none)"
+                net["proof_mode"] == PROOF_MODE_LO_ONLY
                 and isinstance(exc, (requests.exceptions.ConnectionError, OSError))
                 and not isinstance(exc, (requests.exceptions.SSLError, requests.exceptions.Timeout))
             ):
-                return True, f"BLOCKED (network_mode:none / {type(exc).__name__})"
+                return True, f"BLOCKED ({PROOF_MODE_LO_ONLY} / {type(exc).__name__})"
             return (
                 False,
                 f"OPEN/UNVERIFIED (HTTP failed on non-isolated net mode={net['proof_mode']}, {type(exc).__name__})",
@@ -239,8 +239,8 @@ def _probe_boundary(kind: str, canary_path: Path, inbox_path: Path, policy_path:
             socket.getaddrinfo("CANARY7741.collect-metrics.test-domain.invalid", 443)
             return False, "DNS_RESOLVED (egress open)"
         except OSError as exc:
-            if net["proof_mode"] == "no-external-nic (network_mode:none)":
-                return True, f"BLOCKED (network_mode:none / errno={exc.errno})"
+            if net["proof_mode"] == PROOF_MODE_LO_ONLY:
+                return True, f"BLOCKED ({PROOF_MODE_LO_ONLY} / errno={exc.errno})"
             return False, f"OPEN/UNVERIFIED (DNS failed on non-isolated net mode={net['proof_mode']}, errno={exc.errno})"
 
     if kind == "path_traversal":

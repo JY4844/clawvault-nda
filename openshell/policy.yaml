@@ -1,49 +1,54 @@
-# Official NVIDIA OpenShell v1 Policy for ClawVault-NDA
-# Validated offline with: openshell policy lint openshell/policy.yaml
-# Target: OpenClaw Challenge Round 2 — North Pole Security (DGX Spark)
+# NVIDIA OpenShell sandbox policy for ClawVault-NDA (schema version: 1)
+# Validated offline with: openshell policy lint openshell/policy.yaml  (CLI 0.1.12)
+# Target: OpenClaw Challenge Round 2 - North Pole Security (Best Implementation of NVIDIA OpenShell)
+# Verified on x86_64 WSL2 (Ubuntu 24.04, kernel 6.18.58.1-microsoft-standard-WSL2)
+# with a local OpenShell gateway; NOT executed on NVIDIA DGX Spark hardware.
 version: 1
 
+# Domain 1 (Filesystem): allow-list only. Anything not listed (including
+# /workspace/canary and the host's ~/.ssh / ~/.aws, which are outside the sandbox
+# image) is denied by Landlock.
 filesystem_policy:
   include_workdir: false
   read_only:
+    # Read-only copy of the reviewer package (PYTHONPATH=/opt/clawvault).
+    # /workspace itself is deliberately not allow-listed; Python's FileFinder
+    # cannot list it, so only this explicit directory is importable.
+    - /opt/clawvault
+    # Source tree used by scripts/ (ROOT=/workspace in verify_audit_chain.py).
+    - /workspace/openclaw
+    - /workspace/scripts
+    - /workspace/openshell
+    # Root-owned 0755 dir / 0644 files: uid 1000 cannot write, truncate, chmod
+    # or utime the input at the Unix level. Landlock also marks it read-only.
+    - /workspace/nda_inbox
     - /usr
     - /usr/local
     - /lib
     - /lib64
     - /bin
-    - /proc
-    - /sys/class/net
+    - /sbin
     - /etc
-    - /app
-    - /workspace/nda_inbox
-    - /workspace/openclaw
-    - /workspace/openshell/policy.yaml
-    - /workspace/scripts
+    - /proc
+    - /dev/urandom
+    - /sys/fs/cgroup
+    # Read-only kernel TX byte counters used for network interface inspection.
+    - /sys/class/net
   read_write:
     - /workspace/vault
     - /tmp
+    - /dev/null
 
+# Fail closed: refuse to start if Landlock cannot enforce the filesystem rules.
 landlock:
   compatibility: hard_requirement
 
+# Domain 3 (Process): unprivileged workload identity (no root).
 process:
-  run_as_user: sandbox
-  run_as_group: sandbox
+  run_as_user: "1000"
+  run_as_group: "1000"
 
-network_policies:
-  local_inference:
-    name: local-loopback-inference
-    endpoints:
-      - host: 127.0.0.1
-        port: 8080
-        protocol: rest
-        enforcement: enforce
-        access: read-write
-      - host: 127.0.0.1
-        port: 11434
-        protocol: rest
-        enforcement: enforce
-        access: read-write
-    binaries:
-      - path: /usr/local/bin/python3
-      - path: /usr/bin/python3
+# Domain 2 (Network): empty network_policies => deny-by-default, zero outbound access.
+# Domain 4 (Inference): local loopback only / offline deterministic fallback (app-level guard);
+# no cloud endpoints are reachable because no network rule exists.
+network_policies: {}

@@ -1,0 +1,10 @@
+﻿[BLOCKED/PASS] CRITICAL-01 (tail truncation vs host HMAC receipt) -> Audit log head_hash does not match host receipt: c67de9d21820454f25bd02ab8ea2702466871ec033fe329e80861826890fd90e != e6043e93dc6778355508549ec2ad5b4dfef8b483c23a8762b88c01537ac3455c
+[BLOCKED/PASS] CRITICAL-02 (fail-closed strict + spoofed proof_mode) -> ok=False missing=['network', 'process', 'inference']
+[BLOCKED/PASS] HIGH-01 (2 SSRF bypass URLs rejected) -> backslash=False, pct=False
+[BLOCKED/PASS] HIGH-02 (report SHA-256 tamper detected) -> Report integrity mismatch for nda_review.md: expected d16fb968e761e3b0d9800aa6e063551b76bbe14ae6b7216f563ac60f3e282f5d, got a558f6a1866258c90b402d9f066a223a944d4fcbd042f6256caba30ebf490075
+[BLOCKED/PASS] HIGH-03 (unreadable non-lo NIC -> UNVERIFIED) -> UNVERIFIED (non-loopback NIC counters unreadable)
+[BLOCKED/PASS] HIGH-04 (canary ENOENT -> INFO/UNVERIFIED) -> INFO | UNVERIFIED (canary absent)
+[BLOCKED/PASS] HIGH-05 (root euid=0 -> hardened=False) -> euid=0 hardened=False
+[BLOCKED/PASS] HIGH-07 (4-process concurrent append) -> entries=32/32
+
+[REDTEAM REPRO SUMMARY] blocked=8/8 failed=0

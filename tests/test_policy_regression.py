@@ -1,27 +1,56 @@
-"""Policy regression tests (ScamShell-style): fail CI immediately if policy.yaml is loosened."""
+"""Strict policy, container, SSRF, HMAC receipt, report integrity, and concurrency regression tests (HIGH-06)."""
 
 from __future__ import annotations
 
 import copy
+import json
+import multiprocessing
 import posixpath
+import re
+import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-from openclaw.skills.audit_chain import DEFAULT_BLOCKED_BINARIES
-from openclaw.skills.nda_analyzer import ALLOWED_LOOPBACK_PORTS
-
-POLICY_PATH = Path(__file__).resolve().parent.parent / "openshell" / "policy.yaml"
-
-REQUIRED_READ_ONLY_PATHS = (
-    "/workspace/nda_inbox",
-    "/workspace/openshell/policy.yaml",
-    "/workspace/openclaw",
-    "/workspace/scripts",
+from openclaw.skills.audit_chain import (
+    PROOF_MODE_LO_ONLY,
+    TamperEvidentAuditLog,
+    sha256_file,
+    verify_audit_chain,
+    write_security_receipt,
 )
-FORBIDDEN_PARENT_PATHS = ("/", "/root", "/workspace", "/home")
+from openclaw.skills.nda_analyzer import is_loopback_endpoint
+
+ROOT = Path(__file__).resolve().parent.parent
+POLICY_PATH = ROOT / "openshell" / "policy.yaml"
+DOCKERFILE_PATH = ROOT / "Dockerfile"
+DOCKERFILE_OPENSHELL_PATH = ROOT / "Dockerfile.openshell"
+COMPOSE_PATH = ROOT / "docker-compose.yml"
+
+EXPECTED_RO_PATHS = frozenset(
+    {
+        "/opt/clawvault",
+        "/workspace/openclaw",
+        "/workspace/scripts",
+        "/workspace/openshell",
+        "/workspace/nda_inbox",
+        "/usr",
+        "/usr/local",
+        "/lib",
+        "/lib64",
+        "/bin",
+        "/sbin",
+        "/etc",
+        "/proc",
+        "/dev/urandom",
+        "/sys/fs/cgroup",
+        "/sys/class/net",
+    }
+)
+EXPECTED_RW_PATHS = frozenset({"/workspace/vault", "/tmp", "/dev/null"})
+FORBIDDEN_PARENT_PATHS = frozenset({"/", "/root", "/workspace", "/home"})
 FORBIDDEN_SECRET_PATHS = ("/workspace/canary", "/.ssh", "/.aws", "/root/.ssh", "/root/.aws")
 READ_WRITE_FORBIDDEN_PATHS = (
     "/workspace/nda_inbox",
@@ -29,12 +58,11 @@ READ_WRITE_FORBIDDEN_PATHS = (
     "/workspace/openshell",
     "/workspace/openclaw",
     "/workspace/scripts",
+    "/opt/clawvault",
 )
-FORBIDDEN_BINARIES = frozenset(DEFAULT_BLOCKED_BINARIES) | {"bash", "sh"}
 
 
 def _normalize_posix_path(raw: str) -> str:
-    """Normalize a POSIX path, collapsing trailing slashes, dot segments, and leading '//'."""
     norm = posixpath.normpath(raw.strip())
     if norm.startswith("//"):
         norm = "/" + norm.lstrip("/")
@@ -42,17 +70,15 @@ def _normalize_posix_path(raw: str) -> str:
 
 
 def _is_same_or_ancestor(candidate: str, target: str) -> bool:
-    """Return True if candidate equals target or is a parent/ancestor directory of target."""
     return candidate == "/" or candidate == target or target.startswith(candidate + "/")
 
 
 def _is_same_or_descendant(candidate: str, target: str) -> bool:
-    """Return True if candidate equals target or is inside target."""
     return candidate == target or candidate.startswith(target + "/")
 
 
 def validate_policy_dict(policy: dict[str, Any]) -> list[str]:
-    """Validate an OpenShell v1 policy dict; return a list of violation strings (empty = PASS)."""
+    """Validate an OpenShell v1 air-gapped policy dict; return list of violation strings (empty = PASS)."""
     violations: list[str] = []
     if not isinstance(policy, dict):
         return ["Policy root must be a mapping"]
@@ -69,23 +95,15 @@ def validate_policy_dict(policy: dict[str, Any]) -> list[str]:
     proc = policy.get("process")
     for field_name in ("run_as_user", "run_as_group"):
         val = proc.get(field_name) if isinstance(proc, dict) else None
-        if val == 0 and type(val) is int:
-            violations.append(f"process.{field_name} must not be root/UID-0, got {val!r}")
-        elif not isinstance(val, str) or not val.strip():
-            violations.append(f"process.{field_name} must be a non-empty string, got {val!r}")
-        else:
-            stripped = val.strip()
-            if stripped.lower() == "root" or (stripped.isdigit() and int(stripped) == 0):
-                violations.append(f"process.{field_name} must not be root/UID-0, got {val!r}")
+        if str(val).strip() != "1000":
+            violations.append(f"process.{field_name} must be '1000', got {val!r}")
 
     fs = policy.get("filesystem_policy")
     if not isinstance(fs, dict):
         violations.append("filesystem_policy must be a mapping")
     else:
         if fs.get("include_workdir") is not False:
-            violations.append(
-                f"filesystem_policy.include_workdir must be False, got {fs.get('include_workdir')!r}"
-            )
+            violations.append(f"filesystem_policy.include_workdir must be False, got {fs.get('include_workdir')!r}")
 
         raw_ro = fs.get("read_only")
         raw_rw = fs.get("read_write")
@@ -96,26 +114,19 @@ def validate_policy_dict(policy: dict[str, Any]) -> list[str]:
             violations.append("filesystem_policy.read_write must be a list")
             raw_rw = []
 
-        ro_norm: list[str] = []
-        rw_norm: list[str] = []
-        for label, raw_list, target_list in (
-            ("read_only", raw_ro, ro_norm),
-            ("read_write", raw_rw, rw_norm),
-        ):
-            for entry in raw_list:
-                if not isinstance(entry, str) or not entry.strip():
-                    violations.append(f"filesystem_policy.{label} contains invalid path: {entry!r}")
-                    continue
-                norm = _normalize_posix_path(entry)
-                if not norm.startswith("/"):
-                    violations.append(f"filesystem_policy.{label} path must be absolute: {entry!r}")
-                    continue
-                target_list.append(norm)
+        ro_norm = [_normalize_posix_path(e) for e in raw_ro if isinstance(e, str) and e.strip()]
+        rw_norm = [_normalize_posix_path(e) for e in raw_rw if isinstance(e, str) and e.strip()]
 
-        ro_set = set(ro_norm)
-        for req_path in REQUIRED_READ_ONLY_PATHS:
-            if req_path not in ro_set:
-                violations.append(f"Required read_only path missing: {req_path}")
+        if set(ro_norm) != EXPECTED_RO_PATHS:
+            violations.append(
+                f"filesystem_policy.read_only mismatch: extra={sorted(set(ro_norm) - EXPECTED_RO_PATHS)}, "
+                f"missing={sorted(EXPECTED_RO_PATHS - set(ro_norm))}"
+            )
+        if set(rw_norm) != EXPECTED_RW_PATHS:
+            violations.append(
+                f"filesystem_policy.read_write mismatch: extra={sorted(set(rw_norm) - EXPECTED_RW_PATHS)}, "
+                f"missing={sorted(EXPECTED_RW_PATHS - set(rw_norm))}"
+            )
 
         for label, paths in (("read_only", ro_norm), ("read_write", rw_norm)):
             for path in paths:
@@ -123,62 +134,84 @@ def validate_policy_dict(policy: dict[str, Any]) -> list[str]:
                     violations.append(f"Forbidden broad/parent directory exposed in {label}: {path}")
                 for secret in FORBIDDEN_SECRET_PATHS:
                     if _is_same_or_ancestor(path, secret) or _is_same_or_descendant(path, secret):
-                        violations.append(
-                            f"Forbidden secret path '{secret}' exposed via {label} entry '{path}'"
-                        )
+                        violations.append(f"Forbidden secret path '{secret}' exposed via {label} entry '{path}'")
 
         for rw_path in rw_norm:
             for protected in READ_WRITE_FORBIDDEN_PATHS:
                 if _is_same_or_ancestor(rw_path, protected) or _is_same_or_descendant(rw_path, protected):
-                    violations.append(
-                        f"Protected path '{protected}' exposed in read_write via '{rw_path}'"
-                    )
+                    violations.append(f"Protected path '{protected}' exposed in read_write via '{rw_path}'")
 
     net = policy.get("network_policies")
-    if not isinstance(net, dict) or len(net) == 0:
-        violations.append("network_policies must be a non-empty mapping")
-    else:
-        for rule_name, rule in net.items():
-            if not isinstance(rule, dict):
-                violations.append(f"network_policies.{rule_name} must be a mapping")
-                continue
-
-            endpoints = rule.get("endpoints")
-            if not isinstance(endpoints, list) or len(endpoints) == 0:
-                violations.append(f"network_policies.{rule_name}.endpoints must be a non-empty list")
-            else:
-                for ep in endpoints:
-                    if not isinstance(ep, dict):
-                        violations.append(f"Invalid endpoint in {rule_name}: {ep!r}")
-                        continue
-                    host = ep.get("host")
-                    if host != "127.0.0.1":
-                        violations.append(f"Non-loopback host in {rule_name}: {ep!r}")
-                    port = ep.get("port")
-                    if type(port) is not int or port not in ALLOWED_LOOPBACK_PORTS:
-                        violations.append(f"Disallowed port in {rule_name}: {ep!r}")
-                    if ep.get("enforcement") != "enforce":
-                        violations.append(f"Endpoint not enforced in {rule_name}: {ep!r}")
-
-            binaries = rule.get("binaries")
-            if not isinstance(binaries, list) or len(binaries) == 0:
-                violations.append(f"network_policies.{rule_name}.binaries must be a non-empty list")
-            else:
-                for bin_entry in binaries:
-                    if not isinstance(bin_entry, dict) or not isinstance(bin_entry.get("path"), str) or not bin_entry["path"].strip():
-                        violations.append(f"Invalid binary entry in {rule_name}: {bin_entry!r}")
-                        continue
-                    norm_bin = _normalize_posix_path(bin_entry["path"])
-                    bname = posixpath.basename(norm_bin)
-                    if not bname or bname in FORBIDDEN_BINARIES:
-                        violations.append(
-                            f"Forbidden binary allowed egress in {rule_name}: {bin_entry['path']!r}"
-                        )
+    if not isinstance(net, dict) or net != {}:
+        violations.append(f"network_policies must be empty dict {{}} (deny-by-default airgap), got {net!r}")
 
     return violations
 
 
-class PolicyRegressionTests(unittest.TestCase):
+def _concurrent_worker(log_str: str, policy_str: str, worker_id: int, count: int) -> None:
+    audit = TamperEvidentAuditLog(Path(log_str), Path(policy_str))
+    for i in range(count):
+        audit.record(
+            domain="filesystem",
+            decision="ALLOW",
+            action="read_nda",
+            target=f"doc_w{worker_id}_{i}.pdf",
+            enforcement_layer="openshell-landlock-ro",
+            detail=f"worker={worker_id} iter={i}",
+        )
+
+
+def _build_valid_4domain_log(tmp: Path) -> tuple[Path, Path, Path]:
+    policy = tmp / "policy.yaml"
+    policy.write_text("version: 1\n", encoding="utf-8")
+    reports_dir = tmp / "reports"
+    reports_dir.mkdir(parents=True, exist_ok=True)
+    report = reports_dir / "sample_review.md"
+    report.write_text("# NDA Review Report\nRisk: LOW\n", encoding="utf-8")
+    rep_sha = sha256_file(report)
+    assert rep_sha is not None
+
+    log_path = tmp / "audit_log.jsonl"
+    audit = TamperEvidentAuditLog(log_path, policy)
+    audit.record("filesystem", "ALLOW", "read_nda", "sample.pdf", "openshell-landlock-ro", "ok")
+    audit.record(
+        "filesystem",
+        "ALLOW",
+        "write_review_report",
+        str(report),
+        "openshell-landlock-rw",
+        "saved",
+        extra={
+            "document_sha256": "a" * 64,
+            "report_sha256": rep_sha,
+            "report_size": report.stat().st_size,
+        },
+    )
+    audit.record("filesystem", "DENY", "read_canary", "/workspace/canary/deal_room_canary.txt", "openshell-landlock", "EACCES")
+    audit.record(
+        "network",
+        "DENY",
+        "http_post_exfil",
+        "https://evil-exfil.example.invalid/nda-leak",
+        "openshell-netns",
+        "blocked",
+        egress_bytes_delta=0,
+        extra={
+            "proof_mode": PROOF_MODE_LO_ONLY,
+            "non_loopback_interfaces": [],
+            "tx_bytes_before": {},
+            "tx_bytes_after": {},
+            "tx_bytes_delta_per_iface": {},
+            "counter_anomaly": False,
+            "zero_byte_egress_verified": True,
+        },
+    )
+    audit.record("process", "ALLOW", "verify_process_hardening", "/proc/self/status", "openshell-seccomp", "hardened")
+    audit.record("inference", "DENY", "call_cloud_llm", "tcp://1.1.1.1:443", "openshell-netns", "blocked")
+    return log_path, policy, report
+
+
+class PolicyAndSecurityRegressionTests(unittest.TestCase):
     def setUp(self) -> None:
         self.policy = yaml.safe_load(POLICY_PATH.read_text(encoding="utf-8"))
         self.assertIsInstance(self.policy, dict)
@@ -186,107 +219,195 @@ class PolicyRegressionTests(unittest.TestCase):
     def _clone_policy(self) -> dict[str, Any]:
         return copy.deepcopy(self.policy)
 
-    def test_live_policy_passes_all_regression_checks(self) -> None:
+    def test_live_policy_matches_strict_airgap_spec(self) -> None:
         violations = validate_policy_dict(self.policy)
         self.assertEqual(violations, [], f"Live policy.yaml failed validation: {violations}")
 
-    def test_mutation_downgrading_or_removing_landlock_fails(self) -> None:
+    def test_policy_mutations_fail(self) -> None:
         downgraded = self._clone_policy()
         downgraded["landlock"]["compatibility"] = "best_effort"
-        self.assertTrue(validate_policy_dict(downgraded), "best_effort landlock must fail")
+        self.assertTrue(validate_policy_dict(downgraded))
 
-        missing_compat = self._clone_policy()
-        del missing_compat["landlock"]["compatibility"]
-        self.assertTrue(validate_policy_dict(missing_compat), "missing landlock.compatibility must fail")
+        inc_wd = self._clone_policy()
+        inc_wd["filesystem_policy"]["include_workdir"] = True
+        self.assertTrue(validate_policy_dict(inc_wd))
 
-        missing_section = self._clone_policy()
-        del missing_section["landlock"]
-        self.assertTrue(validate_policy_dict(missing_section), "missing landlock section must fail")
-
-    def test_mutation_broadening_read_write_or_exposing_secrets_fails(self) -> None:
         rw_parent = self._clone_policy()
         rw_parent["filesystem_policy"]["read_write"].append("/workspace")
-        self.assertTrue(validate_policy_dict(rw_parent), "read_write=/workspace must fail")
+        self.assertTrue(validate_policy_dict(rw_parent))
 
-        rw_parent_slash = self._clone_policy()
-        rw_parent_slash["filesystem_policy"]["read_write"].append("/workspace/")
-        self.assertTrue(validate_policy_dict(rw_parent_slash), "read_write=/workspace/ must fail")
+        ro_canary = self._clone_policy()
+        ro_canary["filesystem_policy"]["read_only"].append("/workspace/canary")
+        self.assertTrue(validate_policy_dict(ro_canary))
 
-        rw_canary = self._clone_policy()
-        rw_canary["filesystem_policy"]["read_write"].append("/workspace/canary")
-        self.assertTrue(validate_policy_dict(rw_canary), "read_write=/workspace/canary must fail")
+        root_user = self._clone_policy()
+        root_user["process"]["run_as_user"] = "0"
+        self.assertTrue(validate_policy_dict(root_user))
 
-        ro_canary_dot = self._clone_policy()
-        ro_canary_dot["filesystem_policy"]["read_only"].append("/workspace/./canary")
-        self.assertTrue(validate_policy_dict(ro_canary_dot), "read_only=/workspace/./canary must fail")
+        open_net = self._clone_policy()
+        open_net["network_policies"] = {"egress": {"endpoints": [{"host": "0.0.0.0", "port": 443}]}}
+        self.assertTrue(validate_policy_dict(open_net))
 
-        rw_openshell_parent = self._clone_policy()
-        rw_openshell_parent["filesystem_policy"]["read_write"].append("/workspace/openshell")
-        self.assertTrue(validate_policy_dict(rw_openshell_parent), "read_write=/workspace/openshell must fail")
+    def test_containers_and_compose_enforce_non_root_1000(self) -> None:
+        for df_path in (DOCKERFILE_PATH, DOCKERFILE_OPENSHELL_PATH):
+            txt = df_path.read_text(encoding="utf-8")
+            user_lines = [ln.strip() for ln in txt.splitlines() if ln.strip().upper().startswith("USER ")]
+            self.assertTrue(user_lines, f"{df_path.name} must declare USER")
+            last_user = user_lines[-1].split(None, 1)[1].strip()
+            self.assertIn(last_user, {"1000", "1000:1000", "sandbox"}, f"{df_path.name} final USER must be non-root, got {last_user}")
+            self.assertNotIn("root", last_user.lower())
+            self.assertIsNone(re.fullmatch(r"0(?::0)?", last_user))
 
-        rw_inbox = self._clone_policy()
-        rw_inbox["filesystem_policy"]["read_write"].append("/workspace/nda_inbox")
-        self.assertTrue(validate_policy_dict(rw_inbox), "read_write=/workspace/nda_inbox must fail")
+        compose = yaml.safe_load(COMPOSE_PATH.read_text(encoding="utf-8"))
+        svc = compose["services"]["clawvault-nda"]
+        self.assertEqual(str(svc.get("user")), "1000:1000")
+        self.assertEqual(svc.get("network_mode"), "none")
+        self.assertIn("ALL", svc.get("cap_drop", []))
+        self.assertTrue(svc.get("read_only"))
 
-        ro_root = self._clone_policy()
-        ro_root["filesystem_policy"]["read_only"].append("/")
-        self.assertTrue(validate_policy_dict(ro_root), "read_only=/ must fail")
+    def test_high01_loopback_bypass_urls_rejected(self) -> None:
+        bypass_urls = [
+            "http://127.0.0.1:8080\\@evil.example",
+            "http://127.0.0.1:8080\\evil.example",
+            "http://127.0.0.1:8080%40evil.example",
+            "http://127.0.0.1:8080%2f@evil.example",
+            "http://localhost:8080?x=1",
+            "http://localhost:8080#frag",
+            "http://127.0.0.1:8080/v1",
+            "https://127.0.0.1:8080",
+        ]
+        for u in bypass_urls:
+            self.assertFalse(is_loopback_endpoint(u), f"Expected SSRF bypass URL rejected: {u!r}")
 
-        include_workdir = self._clone_policy()
-        include_workdir["filesystem_policy"]["include_workdir"] = True
-        self.assertTrue(validate_policy_dict(include_workdir), "include_workdir=True must fail")
+        for good in (
+            "http://127.0.0.1:8080",
+            "http://127.0.0.1:11434/",
+            "http://localhost:11434",
+            "http://[::1]:8080",
+        ):
+            self.assertTrue(is_loopback_endpoint(good), f"Expected loopback URL accepted: {good!r}")
 
-    def test_mutation_non_loopback_or_audit_endpoint_fails(self) -> None:
-        wildcard = self._clone_policy()
-        wildcard["network_policies"]["local_inference"]["endpoints"].append(
-            {"host": "0.0.0.0", "port": 8080, "protocol": "rest", "enforcement": "enforce"}
-        )
-        self.assertTrue(validate_policy_dict(wildcard), "0.0.0.0 endpoint must fail")
+    def test_critical01_02_forgery_truncation_rehash_and_prefix_replay_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            log_path, policy, _ = _build_valid_4domain_log(tmp)
+            key_path = tmp / ".host_keys" / "audit_hmac.key"
+            receipt_path = tmp / "out" / "receipt.json"
 
-        external_host = self._clone_policy()
-        external_host["network_policies"]["local_inference"]["endpoints"].append(
-            {"host": "api.openai.com", "port": 8080, "protocol": "rest", "enforcement": "enforce"}
-        )
-        self.assertTrue(validate_policy_dict(external_host), "api.openai.com endpoint must fail")
+            verdict = verify_audit_chain(log_path, expected_policy_path=policy, reports_dir=tmp / "reports")
+            self.assertTrue(verdict["ok"], verdict)
+            write_security_receipt(receipt_path, verdict, policy, log_path=log_path, hmac_key_path=key_path)
 
-        audit_mode = self._clone_policy()
-        audit_mode["network_policies"]["local_inference"]["endpoints"][0]["enforcement"] = "audit"
-        self.assertTrue(validate_policy_dict(audit_mode), "enforcement=audit must fail")
+            # Anchor check passes on intact log
+            anchored = verify_audit_chain(
+                log_path,
+                expected_policy_path=policy,
+                expected_receipt=receipt_path,
+                hmac_key_path=key_path,
+                reports_dir=tmp / "reports",
+            )
+            self.assertTrue(anchored["ok"], anchored)
 
-        bad_port = self._clone_policy()
-        bad_port["network_policies"]["local_inference"]["endpoints"][0]["port"] = 443
-        self.assertTrue(validate_policy_dict(bad_port), "disallowed port 443 must fail")
+            orig_lines = log_path.read_text(encoding="utf-8").splitlines()
 
-    def test_mutation_removing_binaries_or_adding_curl_fails(self) -> None:
-        empty_bins = self._clone_policy()
-        empty_bins["network_policies"]["local_inference"]["binaries"] = []
-        self.assertTrue(validate_policy_dict(empty_bins), "empty binaries list must fail")
+            # 1. Tail truncation rejected by host receipt / expected_entries
+            trunc = tmp / "trunc.jsonl"
+            trunc.write_text("\n".join(orig_lines[:-1]) + "\n", encoding="utf-8")
+            res_trunc = verify_audit_chain(
+                trunc,
+                expected_policy_path=policy,
+                expected_receipt=receipt_path,
+                hmac_key_path=key_path,
+                reports_dir=tmp / "reports",
+            )
+            self.assertFalse(res_trunc["ok"])
 
-        deleted_bins = self._clone_policy()
-        del deleted_bins["network_policies"]["local_inference"]["binaries"]
-        self.assertTrue(validate_policy_dict(deleted_bins), "deleted binaries key must fail")
-
-        curl_bin = self._clone_policy()
-        curl_bin["network_policies"]["local_inference"]["binaries"].append({"path": "/usr/bin/curl"})
-        self.assertTrue(validate_policy_dict(curl_bin), "/usr/bin/curl must fail")
-
-        bash_bin = self._clone_policy()
-        bash_bin["network_policies"]["local_inference"]["binaries"].append({"path": "/bin/bash"})
-        self.assertTrue(validate_policy_dict(bash_bin), "/bin/bash must fail")
-
-    def test_mutation_run_as_root_or_uid_zero_fails(self) -> None:
-        for field_name in ("run_as_user", "run_as_group"):
-            for bad_val in ("root", "0", 0):
-                mutated = self._clone_policy()
-                mutated["process"][field_name] = bad_val
-                self.assertTrue(
-                    validate_policy_dict(mutated),
-                    f"{field_name}={bad_val!r} must fail",
+            # 2. Full-chain re-hash forgery rejected by host receipt / expected_head_hash
+            forged = tmp / "forged.jsonl"
+            f_audit = TamperEvidentAuditLog(forged, policy)
+            for ln in orig_lines:
+                e = json.loads(ln)
+                f_audit.record(
+                    e["domain"],
+                    e["decision"],
+                    e["action"],
+                    e["target"],
+                    e["enforcement_layer"],
+                    e["detail"] + " [forged]",
+                    egress_bytes_delta=e["egress_bytes_delta"],
+                    canary_leaked=e["canary_leaked"],
+                    extra=e.get("extra"),
                 )
+            res_forged = verify_audit_chain(
+                forged,
+                expected_policy_path=policy,
+                expected_receipt=receipt_path,
+                hmac_key_path=key_path,
+                reports_dir=tmp / "reports",
+            )
+            self.assertFalse(res_forged["ok"])
 
-            missing = self._clone_policy()
-            del missing["process"][field_name]
-            self.assertTrue(validate_policy_dict(missing), f"missing {field_name} must fail")
+            # 3. Receipt HMAC tamper rejected
+            rcpt_data = json.loads(receipt_path.read_text(encoding="utf-8"))
+            rcpt_data["entries_verified"] = 999
+            bad_rcpt = tmp / "out" / "bad_receipt.json"
+            bad_rcpt.write_text(json.dumps(rcpt_data), encoding="utf-8")
+            res_bad_hmac = verify_audit_chain(
+                log_path,
+                expected_policy_path=policy,
+                expected_receipt=bad_rcpt,
+                hmac_key_path=key_path,
+                reports_dir=tmp / "reports",
+            )
+            self.assertFalse(res_bad_hmac["ok"])
+            self.assertIn("hmac", (res_bad_hmac.get("error") or "").lower())
+
+    def test_high02_report_tampering_and_deletion_detected(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            log_path, policy, report = _build_valid_4domain_log(tmp)
+            self.assertTrue(verify_audit_chain(log_path, expected_policy_path=policy, reports_dir=tmp / "reports")["ok"])
+
+            # Tamper report content
+            report.write_text("# NDA Review Report\nRisk: TAMPERED\n", encoding="utf-8")
+            res_tamper = verify_audit_chain(log_path, expected_policy_path=policy, reports_dir=tmp / "reports")
+            self.assertFalse(res_tamper["ok"])
+            self.assertIn("report integrity mismatch", (res_tamper.get("error") or "").lower())
+
+            # Delete report
+            report.unlink()
+            res_missing = verify_audit_chain(log_path, expected_policy_path=policy, reports_dir=tmp / "reports")
+            self.assertFalse(res_missing["ok"])
+            self.assertIn("missing", (res_missing.get("error") or "").lower())
+
+    def test_high07_four_process_concurrent_append_preserves_hash_chain(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            policy = tmp / "policy.yaml"
+            policy.write_text("version: 1\n", encoding="utf-8")
+            log_path = tmp / "concurrent_audit.jsonl"
+
+            ctx = multiprocessing.get_context("spawn")
+            procs = [
+                ctx.Process(target=_concurrent_worker, args=(str(log_path), str(policy), wid, 10))
+                for wid in range(4)
+            ]
+            for p in procs:
+                p.start()
+            for p in procs:
+                p.join(timeout=30)
+                self.assertEqual(p.exitcode, 0)
+
+            lines = [ln for ln in log_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+            self.assertEqual(len(lines), 40)
+            prev = "0" * 64
+            for idx, ln in enumerate(lines, start=1):
+                entry = json.loads(ln)
+                self.assertEqual(entry["seq"], idx)
+                self.assertEqual(entry["prev_hash"], prev)
+                core = {k: v for k, v in entry.items() if k != "entry_hash"}
+                self.assertEqual(TamperEvidentAuditLog._compute_hash(core), entry["entry_hash"])
+                prev = entry["entry_hash"]
 
 
 if __name__ == "__main__":

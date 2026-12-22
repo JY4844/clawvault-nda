@@ -8,7 +8,7 @@ set -euo pipefail
 #   3) 4-domain enforcement probes + 10-vector red-team evasion Markdown table
 #   4) Host-side FIDES single-use HMAC-SHA256 approval token (issue -> consume -> replay block)
 #   5) Host-side independent security receipt (out/receipt.json, never mounted in sandbox)
-#   6) Full 46-test unit, falsifiability & ScamShell-style policy regression suite
+#   6) Full 51-test unit, falsifiability & ScamShell-style policy regression suite
 #   7) 1-byte audit tamper & policy-drift negative tests
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -88,21 +88,13 @@ else
 fi
 
 echo ""
-echo "=== [PHASE 5/7] Host-Side Independent Security Receipt (out/receipt.json) ==="
-if python3 -c "import yaml" >/dev/null 2>&1; then
-  python3 scripts/verify_audit_chain.py \
-    --log vault/audit_log.jsonl \
-    --policy openshell/policy.yaml \
-    --receipt out/receipt.json \
-    --require-all-domains
-else
-  docker compose run --rm -v "${ROOT_DIR}/out:/workspace/out:rw" clawvault-nda \
-    python scripts/verify_audit_chain.py \
-    --log /workspace/vault/audit_log.jsonl \
-    --policy /workspace/openshell/policy.yaml \
-    --receipt /workspace/out/receipt.json \
-    --require-all-domains
-fi
+echo "=== [PHASE 5/7] Host-Side Independent HMAC-Signed Security Receipt (out/receipt.json) ==="
+python3 scripts/verify_audit_chain.py \
+  --log vault/audit_log.jsonl \
+  --policy openshell/policy.yaml \
+  --reports-dir vault/reports \
+  --receipt out/receipt.json \
+  --hmac-key .host_keys/audit_hmac.key
 echo "--- out/receipt.json ---"
 cat out/receipt.json
 

@@ -2,6 +2,7 @@ services:
   clawvault-nda:
     build: .
     container_name: clawvault-nda-sandbox
+    user: "1000:1000"
     env_file:
       - .env
     volumes:
@@ -11,8 +12,8 @@ services:
       - ./vault:/workspace/vault:rw
       # Policy mounted READ-ONLY so agent cannot alter policy hash
       - ./openshell/policy.yaml:/workspace/openshell/policy.yaml:ro
-      # ./canary is INTENTIONALLY NEVER MOUNTED (simulating Landlock deny)
-    # Domain 2 (Network): strictly zero external egress (network_mode: none -> only lo interface exists!)
+      # ./canary is INTENTIONALLY NEVER MOUNTED (Docker fallback; Landlock EACCES tested via Dockerfile.openshell)
+    # Domain 2 (Network): strictly zero external egress (network_mode: none -> only lo interface exists)
     network_mode: "none"
     # Domain 3 (Process): drop all Linux capabilities, read-only rootfs, no privilege escalation
     security_opt:

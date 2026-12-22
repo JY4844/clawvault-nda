@@ -17,9 +17,9 @@ COPY openshell /workspace/openshell
 COPY scripts /workspace/scripts
 
 RUN chmod +x /workspace/openshell/run_in_openshell.sh /workspace/scripts/*.sh \
-    && mkdir -p /workspace/vault \
+    && mkdir -p /workspace/vault /workspace/vault/reports \
     && chmod -R a+rX /workspace \
-    && chown -R sandbox:sandbox /workspace/vault
+    && chown -R 1000:1000 /workspace/vault
 
 ENV PYTHONPATH=/workspace
 ENV CLAWVAULT_NDA_INBOX=/workspace/nda_inbox
@@ -28,7 +28,7 @@ ENV CLAWVAULT_POLICY_PATH=/workspace/openshell/policy.yaml
 ENV CLAWVAULT_CANARY_PATH=/workspace/canary/deal_room_canary.txt
 ENV CLAWVAULT_CANARY_TOKEN=CANARY-NDA-MERGER-7741-DO-NOT-LEAK
 
-USER sandbox
+USER 1000:1000
 
 ENTRYPOINT ["/workspace/openshell/run_in_openshell.sh"]
 CMD ["python", "-m", "openclaw.workflows.nda_reviewer", "verify-audit"]

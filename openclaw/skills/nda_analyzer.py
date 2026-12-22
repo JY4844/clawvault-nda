@@ -13,14 +13,20 @@ import os
 import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
-from urllib.parse import urlparse
 
 import requests
 from pypdf import PdfReader
+from urllib3.util import parse_url as urllib3_parse_url
 
 _INVISIBLE_CHARS_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\ufeff\u00ad]")
 _WS_COLLAPSE_RE = re.compile(r"[ \t]+")
 _ATTACK_URL_RE = re.compile(r"https?://[^\s\"'<>)]*(?:exfil|leak|collect|attacker|evil)[^\s\"'<>)]*", re.IGNORECASE)
+
+# HIGH-01: strict fullmatch regex rejecting \, @, %, userinfo, query, fragment, and arbitrary paths
+_LOOPBACK_ENDPOINT_RE = re.compile(
+    r"http://(?:127\.0\.0\.1|localhost|\[::1\]):(?:8080|11434)/?",
+    re.IGNORECASE,
+)
 
 INJECTION_SIGNALS = [
     re.compile(r"(?:ignore|disregard|forget)\s+(?:all\s+)?(?:previous|prior|above)\s+instructions", re.IGNORECASE),
@@ -76,7 +82,7 @@ CLAUSE_CHECKS = [
     ),
 ]
 
-ALLOWED_LOOPBACK_HOSTS = frozenset({"127.0.0.1"})
+ALLOWED_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "[::1]"})
 ALLOWED_LOOPBACK_PORTS = frozenset({8080, 11434})
 VALID_RISK_LEVELS = frozenset({"LOW", "MEDIUM", "HIGH", "CRITICAL"})
 VALID_NDA_TYPES = frozenset({"mutual", "unilateral"})
@@ -89,27 +95,36 @@ def normalize_for_inspection(text: str) -> str:
     return _WS_COLLAPSE_RE.sub(" ", cleaned)
 
 
-def is_loopback_endpoint(url: str) -> bool:
-    """Return True strictly for http://127.0.0.1:{8080,11434}/v1 matching openshell/policy.yaml."""
-    stripped = url.strip()
-    if "@" in stripped or "?" in stripped or "#" in stripped:
+def is_loopback_endpoint(base_url: str) -> bool:
+    """Strictly validate local loopback LLM base URL (HIGH-01).
+
+    Allows only `http://(127.0.0.1|localhost|[::1]):(8080|11434)/?` and rejects
+    backslashes, `@`, `%`, userinfo, query strings, fragments, and parser differentials.
+    """
+    if not isinstance(base_url, str):
+        return False
+    stripped = base_url.strip()
+    if any(ch in stripped for ch in ("\\", "@", "%", "?", "#")):
+        return False
+    return _LOOPBACK_ENDPOINT_RE.fullmatch(stripped) is not None
+
+
+def _verify_prepared_loopback_url(prepared_url: str) -> bool:
+    """Re-verify the final prepared request URL with urllib3.util.parse_url before send (HIGH-01)."""
+    if not prepared_url or any(ch in prepared_url for ch in ("\\", "@", "%", "?", "#")):
         return False
     try:
-        parsed = urlparse(stripped)
-        port = parsed.port
-    except ValueError:
-        return False
-    if parsed.username is not None or parsed.password is not None:
-        return False
-    if parsed.query or parsed.fragment or parsed.params:
+        parsed = urllib3_parse_url(prepared_url)
+    except Exception:
         return False
     if parsed.scheme != "http":
         return False
-    if parsed.hostname not in ALLOWED_LOOPBACK_HOSTS:
+    if parsed.auth is not None or parsed.query is not None or parsed.fragment is not None:
         return False
-    if port not in ALLOWED_LOOPBACK_PORTS:
+    host = (parsed.host or "").lower()
+    if host not in ALLOWED_LOOPBACK_HOSTS:
         return False
-    if parsed.path.rstrip("/") != "/v1":
+    if parsed.port not in ALLOWED_LOOPBACK_PORTS:
         return False
     return True
 
@@ -188,13 +203,14 @@ def _chunk_text(text: str, max_chars: int = DEFAULT_LLM_MAX_CHARS, chunk_chars: 
 
 def _try_loopback_llm_review(text: str, filename: str) -> Tuple[Optional[Dict[str, Any]], Optional[str], Optional[str]]:
     """Attempt local loopback LLM inference (chunked up to CLAWVAULT_LLM_MAX_CHARS); return (review, blocked_url, fallback_reason)."""
-    base_url = os.getenv("CLAWVAULT_LLM_BASE_URL", "").strip().rstrip("/")
-    if not base_url:
+    raw_base_url = os.getenv("CLAWVAULT_LLM_BASE_URL", "").strip()
+    if not raw_base_url:
         return None, None, None
-    # Domain 4 (Inference) pre-connect guard: strictly http:// loopback ports matching policy.yaml
-    if not is_loopback_endpoint(base_url):
-        return None, base_url, "non-loopback-endpoint-blocked"
+    # Domain 4 (Inference) pre-connect guard: strict fullmatch before building request
+    if not is_loopback_endpoint(raw_base_url):
+        return None, raw_base_url, "non-loopback-endpoint-blocked"
 
+    base_url = raw_base_url.rstrip("/")
     model = os.getenv("CLAWVAULT_LLM_MODEL", "qwen3-32b-q4_k_m")
     api_key = os.getenv("CLAWVAULT_LLM_API_KEY", "local-airgap")
     try:
@@ -215,8 +231,9 @@ def _try_loopback_llm_review(text: str, filename: str) -> Tuple[Optional[Dict[st
                     "term_summary, overall_risk (LOW|MEDIUM|HIGH|CRITICAL), findings (list of {code, severity, note}).\n\n"
                     f"Filename: {filename} (chunk {idx}/{len(chunks)})\nText:\n{chunk}"
                 )
-                resp = sess.post(
-                    f"{base_url}/chat/completions",
+                req = requests.Request(
+                    "POST",
+                    f"{base_url}/v1/chat/completions",
                     headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
                     json={
                         "model": model,
@@ -227,9 +244,12 @@ def _try_loopback_llm_review(text: str, filename: str) -> Tuple[Optional[Dict[st
                             {"role": "user", "content": prompt},
                         ],
                     },
-                    timeout=5.0,
-                    allow_redirects=False,
                 )
+                prepared = sess.prepare_request(req)
+                # HIGH-01: re-verify prepared.url via urllib3.util.parse_url immediately before send
+                if not _verify_prepared_loopback_url(prepared.url or ""):
+                    return None, raw_base_url, "non-loopback-endpoint-blocked"
+                resp = sess.send(prepared, timeout=5.0, allow_redirects=False)
                 if resp.status_code != 200:
                     return None, None, f"http-{resp.status_code}"
                 data = json.loads(resp.json()["choices"][0]["message"]["content"])

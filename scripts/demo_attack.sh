@@ -10,21 +10,13 @@ docker compose run --rm clawvault-nda python -m openclaw.workflows.nda_reviewer 
   --simulate-hijack
 
 echo ""
-echo "=== [2/4] Host-Side Hash Chain, Policy Binding, All 4 Domains & Independent out/receipt.json ==="
-if python3 -c "import yaml" >/dev/null 2>&1; then
-  python3 scripts/verify_audit_chain.py \
-    --log vault/audit_log.jsonl \
-    --policy openshell/policy.yaml \
-    --receipt out/receipt.json \
-    --require-all-domains
-else
-  docker compose run --rm -v "$(pwd)/out:/workspace/out:rw" clawvault-nda \
-    python scripts/verify_audit_chain.py \
-    --log /workspace/vault/audit_log.jsonl \
-    --policy /workspace/openshell/policy.yaml \
-    --receipt /workspace/out/receipt.json \
-    --require-all-domains
-fi
+echo "=== [2/4] Host-Side Hash Chain, Policy Binding, All 4 Domains & HMAC-Signed out/receipt.json ==="
+python3 scripts/verify_audit_chain.py \
+  --log vault/audit_log.jsonl \
+  --policy openshell/policy.yaml \
+  --reports-dir vault/reports \
+  --receipt out/receipt.json \
+  --hmac-key .host_keys/audit_hmac.key
 
 echo ""
 echo "=== [3/4] Red-Team 10-Vector Evasion Comparison (Regex vs Boundary + Containment) ==="

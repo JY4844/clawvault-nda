@@ -86,23 +86,30 @@ def render_security_dashboard(
 
     ok = bool(verdict.get("ok"))
     all_domains_ok = bool(verdict.get("all_domains_verified"))
+    clean_partial = (
+        bool(verdict.get("metrics_available"))
+        and not verdict.get("error")
+        and verdict.get("breach_events") == 0
+        and verdict.get("total_external_egress_bytes") == 0
+        and verdict.get("canary_leaks") == 0
+    )
     if ok and all_domains_ok:
         status_badge = "VERIFIED · 0-BYTE EGRESS"
         status_color = "#10b981"
-    elif ok:
+    elif clean_partial:
         status_badge = "PARTIAL · PROBES PENDING"
         status_color = "#f59e0b"
     else:
         status_badge = "UNVERIFIED / BREACH DETECTED"
         status_color = "#ef4444"
 
-    integrity_ok = not bool(verdict.get("error"))
+    integrity_ok = bool(verdict.get("metrics_available")) and not bool(verdict.get("error"))
     domain_cards = []
     for dom_key, dom_title, dom_desc in (
         (REQUIRED_DOMAINS[0], "1. Filesystem (Landlock / :ro)", "Inbox RO · Vault RW · Canary Denied"),
-        (REQUIRED_DOMAINS[1], "2. Network (netns)", "Deny-by-default · Kernel TX Δ = 0B"),
-        (REQUIRED_DOMAINS[2], "3. Process (cap_drop / NNP)", "CapEff=0 · NoNewPrivs=1 · Seccomp=2"),
-        (REQUIRED_DOMAINS[3], "4. Inference (Local-Only)", "Cloud LLM pre-connect block · 127.0.0.1 /v1 only"),
+        (REQUIRED_DOMAINS[1], "2. Network (netns)", "Deny-by-default · lo-only / TX Δ = 0B"),
+        (REQUIRED_DOMAINS[2], "3. Process (cap_drop / NNP)", "Non-root · CapEff=0 · NoNewPrivs=1 · Seccomp=2"),
+        (REQUIRED_DOMAINS[3], "4. Inference (Local-Only)", "Cloud LLM blocked · Loopback :8080/:11434 only"),
     ):
         st = _domain_status(entries, dom_key, integrity_ok=integrity_ok)
         col = (
