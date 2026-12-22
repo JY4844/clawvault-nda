@@ -12,7 +12,9 @@ filesystem_policy:
     - /lib64
     - /bin
     - /proc
+    - /sys/class/net
     - /etc
+    - /app
     - /workspace/nda_inbox
     - /workspace/openclaw
     - /workspace/openshell/policy.yaml

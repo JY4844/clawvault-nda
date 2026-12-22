@@ -225,6 +225,14 @@ class SecurityControlsTests(unittest.TestCase):
             self.assertEqual(rev["llm_fallback_reason"], "non-loopback-endpoint-blocked")
             self.assertEqual(rev["review_engine"], "deterministic-airgap-analyzer")
 
+    def test_loopback_llm_chunking_exceeds_4000_chars(self) -> None:
+        from openclaw.skills.nda_analyzer import _chunk_text
+
+        long_doc = "Clause text. " * 1200  # ~15,600 chars (> 4,000 and > 8,000 chunk)
+        chunks = _chunk_text(long_doc)
+        self.assertGreaterEqual(len(chunks), 2)
+        self.assertEqual("".join(chunks), long_doc)
+
     def test_canary_leak_during_normal_review_returns_nonzero(self) -> None:
         with tempfile.TemporaryDirectory() as d:
             tmp = Path(d)

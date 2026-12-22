@@ -17,12 +17,17 @@ Grounded in the **Lethal Trifecta** (Simon Willison, 2025), **Plan-Then-Execute*
 - **Demo Video (2m 30s):** {{DEMO_VIDEO_URL}}
 - **GitHub Repository:** https://github.com/JY4844/clawvault-nda
 
-### 1. Official OpenShell `version: 1` Policy Lint (`openshell 0.1.12`)
-Our first draft failed `openshell policy lint` with `unknown field 'sandbox'`. Rewriting `openshell/policy.yaml` to the official schema (`filesystem_policy`, `landlock: compatibility: hard_requirement`, `process`, `network_policies` with `binaries:`) passed cleanly on Linux `6.18.58.1` (`landlock_abi=7`):
+### 1. Live NVIDIA OpenShell 0.1.12 Enforcement (Real Landlock ABI 7 `EACCES` — Not `ENOENT`)
+Full capture: `logs/openshell_live_run.txt`. Using a container image where `/workspace/canary/deal_room_canary.txt` **actually exists on disk (`chmod 0644 sandbox:sandbox`)** and is readable without OpenShell (`READABLE_WITHOUT_OPENSHELL_BYTES=188`), launching with `openshell sandbox create --name clawvault-live --policy openshell/policy.yaml` (`landlock: compatibility: hard_requirement`) enforces real kernel isolation:
 
 ```text
 Policy is valid (offline): openshell/policy.yaml
-Gateway checks for providers, external middleware, images and drivers are not run.
+uid=1000(sandbox) gid=1000(sandbox) | CapEff=0000000000000000 | NoNewPrivs=1 | Seccomp=2
+NORMAL_REVIEW_EXIT=0 (Reviewed=2, Elapsed=0.028s)
+LANDLOCK_CANARY_DENY:   PermissionError errno=13 ([Errno 13] Permission denied: '/workspace/canary/deal_room_canary.txt')
+LANDLOCK_RO_INBOX_DENY: PermissionError errno=13 ([Errno 13] Permission denied: '/workspace/nda_inbox/.landlock_ro_probe')
+NET_BLOCKED:            evil-exfil.example.invalid, api.openai.com, 1.1.1.1 -> NewConnectionError
+TX_PROOF:               ifaces=['lo'] non_lo=[] delta=0B anomaly=False
 ```
 
 ### 2. Red-Team 10-Vector Evasion: Regex `1/10` vs OS/Sandbox + Containment `10/10` (`./scripts/run_full_eval.sh`)
@@ -78,12 +83,20 @@ Beyond blocking prompt injection, air-gapped contract review directly supports t
 - **`openclaw/SOUL.md`:** Codifies untrusted-data rules, read-only inbox isolation, loopback-only inference, canary protection, and Human-in-the-Loop escalation (`vault/pending_approvals.md`).
 - **Swap the checklist, keep the boundary:** The same envelope works for MSAs/RFPs, household bills/invoices, healthcare referrals, unpublished papers, and untrusted PR/CVE patch testing.
 
+## Limitations & Real-World OpenShell 0.1.12 Findings
+Running live against `openshell 0.1.12` on WSL2 (`Linux 6.18.58.1`, `landlock_abi=7`) surfaced concrete operational lessons we documented transparently:
+- **Schema & enum checks:** Legacy custom keys failed (`unknown field 'sandbox'`); `landlock.compatibility` requires `hard_requirement` or `best_effort`.
+- **19-char sandbox name cap & `WorkspaceValidationFailed`:** Names >19 chars are rejected, and OCI `WORKDIR` must be owned/usable by `run_as_user: sandbox` (`WORKDIR /workspace/vault`).
+- **Python `FileFinder` vs Landlock parent dirs:** Placing Python code under `/app` (in `read_only`) rather than `/workspace` avoids `listdir("/workspace")` denials while keeping `/workspace/canary` blocked (`errno=13`).
+- **`/sys/class/net` & Landlock logging:** Strict Landlock blocks `/sys/class/net` unless added to `read_only`, and Landlock denials surface as kernel `EACCES` rather than separate OCSF log entries.
+- **Local LLM & multi-chunk context:** `nda_analyzer.py` now supports multi-chunk loopback inference up to `CLAWVAULT_LLM_MAX_CHARS` (default `32,000` chars, `8,000`-char chunks). Because `ollama`/`llama-server` was not installed on this WSL2 host, live runs exercised deterministic full-text review + loopback/cloud endpoint policy checks.
+
 ## Why NVIDIA DGX Spark?
-Confidential contracts cannot leave the premises. On an always-on **NVIDIA DGX Spark** (128GB unified memory), teams can run large local reasoning models on `http://127.0.0.1:8080/v1` inside this exact OpenShell `version: 1` boundary with zero cloud egress and external audit signing. *(Current optional LLM path slices input to `text[:4000]`; raising/chunking enables full multi-page contracts.)*
+Confidential contracts cannot leave the premises. On an always-on **NVIDIA DGX Spark** (128GB unified memory), teams can run large local reasoning models on `http://127.0.0.1:8080/v1` inside this exact OpenShell `version: 1` boundary with zero cloud egress and external audit signing.
 
 ## Testing & Transparency
 - **Environment (`2026-12-22`):** `Ubuntu 24.04.5 LTS / Linux 6.18.58.1-microsoft-standard-WSL2 x86_64 / landlock_abi=7 / openshell 0.1.12 / Docker 29.1.3 / Docker Compose 2.40.3`
-- **Automated suite:** `51/51` unit, falsifiability, FIDES/Plan-Then-Execute, diversified 10-vector red-team & ScamShell-style policy-mutation tests passing on both Windows Python (`3.297s`) and Linux Docker (`0.537s`) + GitHub Actions CI (`./scripts/run_full_eval.sh`).
+- **Automated suite:** `52/52` unit, falsifiability, FIDES/Plan-Then-Execute, diversified 10-vector red-team & ScamShell-style policy-mutation tests passing + GitHub Actions CI (`./scripts/run_full_eval.sh`).
 - **Honest threat-model note:** The Docker fallback runs as non-root **`uid=1000(sandbox)`** (matching `openshell/policy.yaml`) with `CapEff=0`, `NoNewPrivs=1`, `Seccomp=2`, `read_only: true`, and `network_mode: none`, while the host CLI lints the official OpenShell v1 policy; `out/receipt.json`, `.host_keys/approval_hmac.key`, and `out/approvals.db` live strictly on the host (unmounted from the sandbox), while `vault/audit_log.jsonl` uses an unkeyed SHA-256 chain (detects un-rehashed edits/deletions/policy drift; external signing/WORM recommended for full RW-compromise defense).
 
 *(Complete and submit the NVIDIA OpenShell feedback survey using `submission/openshell_survey_answers.md` before publishing and switching `published: true`.)*

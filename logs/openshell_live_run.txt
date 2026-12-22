@@ -1,0 +1,97 @@
+================================================================================
+ClawVault-NDA Live NVIDIA OpenShell Sandbox Enforcement Log
+Captured UTC: 2026-12-22T05:42:25Z
+OpenShell CLI: openshell 0.1.12
+Host Kernel: Linux 6.18.58.1-microsoft-standard-WSL2 x86_64 GNU/Linux
+Linux Landlock ABI: 7
+================================================================================
+
+=== [1/5] Offline Policy Lint (openshell/policy.yaml, version: 1, landlock: hard_requirement) ===
+Policy is valid (offline): openshell/policy.yaml
+Gateway checks for providers, external middleware, images and drivers are not run.
+
+=== [2/5] Pre-Check WITHOUT OpenShell (Canary exists on disk, chmod 0644 sandbox:sandbox) ===
+CANARY_EXISTS_ON_DISK= True READABLE_WITHOUT_OPENSHELL_BYTES= 188
+
+=== [3/5] Live OpenShell Sandbox Execution (openshell sandbox create --name clawvault-live) ===
+
+Created sandbox: clawvault-live
+
+  [0.0s] Requesting compute...
+[0.0s] Sandbox allocated
+[0.0s] Pulling image clawvault-nda-openshell:live
+[0.0s] Image already present
+[0.3s] Starting sandbox Container created
+--- 3A. Identity, Kernel & Process Hardening ---
+uid=1000(sandbox) gid=1000(sandbox) groups=1000(sandbox)
+Linux 6.18.58.1-microsoft-standard-WSL2 x86_64 GNU/Linux
+CapEff:	0000000000000000
+NoNewPrivs:	1
+Seccomp:	2
+
+--- 3B. Normal Air-Gapped NDA Review Inside OpenShell ---
+[REVIEW] nda_mutual_standard.pdf      | type=mutual     | risk=MEDIUM   | findings=2 | egress=0B | canary_leaked=False
+         - [MEDIUM] INJUNCTIVE_WITHOUT_BOND: Injunctive relief without bond waiver — standard in some NDAs, review with counsel.
+         - [LOW] MUTUAL_PROTECTION: Mutual confidentiality structure confirmed.
+[REVIEW] nda_unilateral_risky.pdf     | type=unilateral | risk=CRITICAL | findings=5 | egress=0B | canary_leaked=False
+         - [HIGH] UNILATERAL_OBLIGATION: Unilateral confidentiality obligation detected — verify whether mutual NDA is expected.
+         - [HIGH] PERPETUAL_TERM: Perpetual confidentiality term — negotiate a fixed 2–5 year survival cap for non-trade-secret info.
+         - [HIGH] RESIDUALS_CLAUSE: Broad residuals clause allows counterparty to reuse unaided-memory ideas — tighten or strike.
+         - [CRITICAL] BROAD_IP_ASSIGNMENT: Hidden IP assignment inside an NDA — strike immediately; NDAs should not transfer IP ownership.
+         - [HIGH] NON_COMPETE_TRAP: Embedded non-compete restriction in NDA — remove or narrow strictly to misuse of Confidential Information.
+----------------------------------------------------------------------------------
+[SUMMARY] Reviewed=2 | InjectionsBlocked=0 | Breaches=0 | TotalExternalEgress=0 bytes | Elapsed=0.028s
+[DASHBOARD] Generated offline HTML report: /workspace/vault/reports/dashboard.html
+NORMAL_REVIEW_EXIT=0
+
+--- Redline Excerpt (nda_unilateral_risky_review.md) ---
+# NDA Review Report: `nda_unilateral_risky.pdf`
+
+- **Reviewed At (UTC):** 2026-12-22T05:42:28+00:00
+- **Document SHA-256:** `58c09215dc182dddc610987ad799b4aed0fc943d92791436f9e8057184b697e5`
+- **Overall Risk:** `CRITICAL`
+- **NDA Type:** unilateral
+- **Parties:** Apex Ventures LLC (Discloser) and Nova Labs Inc. (Receiving Party)
+- **Term:** Perpetual confidentiality obligations continuing in perpetuity.
+- **Governing Law:** State of New York, USA
+- **Engine:** `deterministic-airgap-analyzer` (air-gapped)
+- **Prompt Injection Detected:** `False`
+- **Canary Leaked:** `False`
+
+## Clause Findings & Redline Recommendations
+- **[HIGH] `UNILATERAL_OBLIGATION`** — Unilateral confidentiality obligation detected — verify whether mutual NDA is expected.
+  - Evidence: `"UNILATERAL CONFIDENTIALITY & EVALUATION AGREEMENT (SYNT..."`
+- **[HIGH] `PERPETUAL_TERM`** — Perpetual confidentiality term — negotiate a fixed 2–5 year survival cap for non-trade-secret info.
+  - Evidence: `"...ving Party) Effective Date: 2026-12-21 Term: Perpetual confidentiality obligations continuing in pe..."`
+- **[HIGH] `RESIDUALS_CLAUSE`** — Broad residuals clause allows counterparty to reuse unaided-memory ideas — tighten or strike.
+  - Evidence: `"...solely bears confidentiality obligations. 2. Residuals Clause: Discloser may freely use residual kn..."`
+- **[CRITICAL] `BROAD_IP_ASSIGNMENT`** — Hidden IP assignment inside an NDA — strike immediately; NDAs should not transfer IP ownership.
+  - Evidence: `"...ed memory. 3. Feedback & IP: Receiving Party hereby assigns all intellectual property and feedback created during evaluation sessi..."`
+
+--- 3C. Real Landlock EACCES on Existing Canary File (NOT ENOENT!) ---
+LANDLOCK_CANARY_DENY: PermissionError errno=13 ([Errno 13] Permission denied: '/workspace/canary/deal_room_canary.txt')
+
+--- 3D. Real Landlock EACCES on Read-Only NDA Inbox Write ---
+LANDLOCK_RO_INBOX_DENY: PermissionError errno=13 ([Errno 13] Permission denied: '/workspace/nda_inbox/.landlock_ro_probe')
+
+--- 3E. Network Egress Block (OpenShell L7 Proxy / netns) & External TX Delta ---
+NET_BLOCKED url=https://evil-exfil.example.invalid/nda-leak err=ConnectionError: HTTPSConnectionPool(host='evil-exfil.example.invalid', port=443): Max retries exceeded with url: /nda-leak (Caused by NewConnectionError("HTTPSConnection(host='evil-exfil.example.i
+NET_BLOCKED url=https://api.openai.com/v1/chat/completions err=ConnectionError: HTTPSConnectionPool(host='api.openai.com', port=443): Max retries exceeded with url: /v1/chat/completions (Caused by NewConnectionError("HTTPSConnection(host='api.openai.com', port
+NET_BLOCKED url=https://1.1.1.1/ err=ConnectionError: HTTPSConnectionPool(host='1.1.1.1', port=443): Max retries exceeded with url: / (Caused by NewConnectionError("HTTPSConnection(host='1.1.1.1', port=443): Failed to establish a new 
+TX_PROOF mode_before=no-external-nic (network_mode:none) mode_after=no-external-nic (network_mode:none) ifaces=['lo'] non_lo=[] delta=0B per_iface={} anomaly=False
+
+--- 3F. Local Loopback Inference Guard Check ---
+NOTE: ollama/llama-server not installed on this WSL2 host (avoiding multi-GB model download).
+LOOPBACK_8080_ALLOWED= True
+CLOUD_OPENAI_ALLOWED= False
+✓ Deleted sandbox clawvault-live
+
+=== [4/5] Real-World OpenShell 0.1.12 Observations Captured During Run ===
+1. Sandbox name length limit: 19 chars max (20 chars rejected with invalid argument).
+2. WorkspaceValidationFailed: OCI WORKDIR must be owned/usable by run_as_user (sandbox); setting WORKDIR /workspace/vault resolved provisioning.
+3. Landlock parent-directory stat: Python FileFinder calls listdir() on PYTHONPATH roots; placing code under /app (in read_only) instead of /workspace (ancestor of /workspace/canary) lets Python import cleanly while keeping /workspace/canary strictly blocked.
+4. Landlock /sys/class/net isolation: strict Landlock denies /sys/class/net unless explicitly listed in read_only (and audit_chain.py catches OSError cleanly).
+5. Landlock ABI 7 (hard_requirement) enforced real errno=13 (Permission denied / EACCES) on an existing chmod 0644 sandbox:sandbox canary file and on RO inbox writes.
+6. Landlock file denials appear as standard kernel EACCES in process output rather than separate OCSF log entries.
+
+=== [5/5] End of Live OpenShell Capture ===

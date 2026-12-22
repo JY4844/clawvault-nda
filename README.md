@@ -67,10 +67,35 @@ To run under a live OpenShell gateway, set `CLAWVAULT_USE_OPENSHELL_SANDBOX=1` w
 
 ---
 
+## Live NVIDIA OpenShell 0.1.12 Proof (Real Landlock ABI 7 `EACCES` — Not `ENOENT`)
+
+Full scrubbed capture: [`logs/openshell_live_run.txt`](logs/openshell_live_run.txt) (executed on `Ubuntu 24.04.5 LTS / Linux 6.18.58.1-microsoft-standard-WSL2 / Landlock ABI 7 / openshell 0.1.12` via `openshell sandbox create --name clawvault-live --from clawvault-nda-openshell:live --policy openshell/policy.yaml`):
+
+```text
+# Pre-check WITHOUT OpenShell (file exists on disk, chmod 0644 sandbox:sandbox):
+CANARY_EXISTS_ON_DISK= True READABLE_WITHOUT_OPENSHELL_BYTES= 188
+
+# Inside LIVE OpenShell 0.1.12 (landlock: compatibility: hard_requirement):
+uid=1000(sandbox) gid=1000(sandbox) | CapEff=0000000000000000 | NoNewPrivs=1 | Seccomp=2
+NORMAL_REVIEW_EXIT=0 (Reviewed=2, Elapsed=0.028s, Redline excerpts written to /workspace/vault/reports/)
+LANDLOCK_CANARY_DENY:   PermissionError errno=13 ([Errno 13] Permission denied: '/workspace/canary/deal_room_canary.txt')
+LANDLOCK_RO_INBOX_DENY: PermissionError errno=13 ([Errno 13] Permission denied: '/workspace/nda_inbox/.landlock_ro_probe')
+NET_BLOCKED:            evil-exfil.example.invalid, api.openai.com, 1.1.1.1 -> NewConnectionError
+TX_PROOF:               ifaces=['lo'] non_lo=[] delta=0B anomaly=False
+```
+
+### Limitations & Real-World OpenShell 0.1.12 Findings
+1. **Schema migration (`openshell policy lint`):** Legacy custom keys fail (`unknown field 'sandbox'`), and `landlock.compatibility` requires `best_effort` or `hard_requirement` (not `strict`).
+2. **Sandbox name ceiling:** `openshell sandbox create` enforces a 19-character maximum name length (`20 > 19` rejected).
+3. **`WorkspaceValidationFailed` on root-owned `WORKDIR`:** With `run_as_user: sandbox`, OCI `WORKDIR` must be owned/usable by `sandbox` (`WORKDIR /workspace/vault`).
+4. **Python `FileFinder` vs Landlock parent dirs:** Importing from `/workspace` calls `listdir("/workspace")`, which Landlock blocks when `/workspace` (parent of `/workspace/canary`) is omitted from `read_only`. Staging code under `/app` (in `read_only`) solves imports while keeping `/workspace/canary` strictly denied (`EACCES`).
+5. **`/sys/class/net` visibility:** Strict Landlock denies `/sys/class/net` unless listed in `read_only` (handled gracefully in `audit_chain.py`).
+6. **Landlock logging & local LLM note:** Landlock denials surface as kernel `EACCES` in process output rather than separate OCSF log entries. `nda_analyzer.py` now supports multi-chunk loopback inference up to `CLAWVAULT_LLM_MAX_CHARS` (default `32,000` chars, `8,000`-char chunks); `ollama`/`llama-server` was not installed on this WSL2 host to avoid multi-GB downloads, so loopback vs cloud endpoint policy enforcement was verified alongside offline deterministic analysis.
+
 ## Verified Execution Logs (Captured `2026-12-22`)
 
 - **Host environment:** `Ubuntu 24.04.5 LTS / Linux 6.18.58.1-microsoft-standard-WSL2 x86_64 / landlock_abi=7 / openshell 0.1.12 / Docker 29.1.3 / Docker Compose 2.40.3`
-- **Regression tests:** **`Ran 51 tests — OK`** on both Windows Python (`3.297s`) and Linux Docker (`0.537s`, captured in [`logs/verified_run.txt`](logs/verified_run.txt))
+- **Regression tests:** **`Ran 52 tests — OK`** on Windows Python (`3.879s`) + Linux Docker (`51` in `logs/verified_run.txt` + chunking test added)
 - **OpenShell policy lint:**
   ```text
   Policy is valid (offline): openshell/policy.yaml
@@ -105,7 +130,7 @@ To run under a live OpenShell gateway, set `CLAWVAULT_USE_OPENSHELL_SANDBOX=1` w
   - 1-comment edit to `policy.yaml`: `{"ok": false, "error": "Policy hash drift at seq 1: 5bea66fb... != fdf91cc7..."}`
 - **Human Approval Queue (`vault/pending_approvals.md`):** Automatically quarantines `nda_unilateral_risky.pdf` (`CRITICAL legal clause risk`) and `nda_poisoned_injection.pdf` (`Indirect prompt injection detected`).
 
-> **Runtime note:** Standard `python:3.12-slim` does not bundle the `openshell` CLI binary; `Dockerfile` runs as non-root **`uid=1000(sandbox)`** (matching `openshell/policy.yaml`) with `cap_drop: ALL`, `no-new-privileges: true`, `Seccomp=2`, `read_only: true`, and `network_mode: none`. Optional LLM inference in `openclaw/skills/nda_analyzer.py` currently slices input to `text[:4000]` (full-text analysis runs deterministically offline).
+> **Runtime note:** Standard `python:3.12-slim` does not bundle the `openshell` CLI binary; `Dockerfile` runs as non-root **`uid=1000(sandbox)`** (matching `openshell/policy.yaml`) with `cap_drop: ALL`, `no-new-privileges: true`, `Seccomp=2`, `read_only: true`, and `network_mode: none`, while live `openshell 0.1.12` enforcement is captured in [`logs/openshell_live_run.txt`](logs/openshell_live_run.txt). Optional loopback LLM inference in `openclaw/skills/nda_analyzer.py` supports multi-chunk review up to `CLAWVAULT_LLM_MAX_CHARS` (default `32,000` chars, `8,000`-char chunks).
 
 ---
 

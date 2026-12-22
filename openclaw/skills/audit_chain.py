@@ -104,7 +104,11 @@ def read_external_tx_bytes() -> Dict[str, int]:
     counters: Dict[str, int] = {}
     if not net_root.exists():
         return counters
-    for iface_dir in sorted(net_root.iterdir()):
+    try:
+        entries = sorted(net_root.iterdir())
+    except OSError:
+        return counters
+    for iface_dir in entries:
         name = iface_dir.name
         if name == "lo":
             continue
@@ -127,7 +131,15 @@ def inspect_network_proof() -> Dict[str, Any]:
             "non_loopback_interfaces": [],
             "tx_bytes": {},
         }
-    all_ifaces = sorted(p.name for p in net_root.iterdir())
+    try:
+        all_ifaces = sorted(p.name for p in net_root.iterdir())
+    except OSError:
+        return {
+            "proof_mode": "sysfs-denied-by-landlock",
+            "interfaces": [],
+            "non_loopback_interfaces": [],
+            "tx_bytes": {},
+        }
     non_lo = [n for n in all_ifaces if n != "lo"]
     counters = read_external_tx_bytes()
     if not non_lo:
