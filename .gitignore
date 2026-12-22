@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.env
+vault/nda_reviews.db
+vault/audit_log.jsonl
+vault/reports/*.md
+vault/reports/*.json
+*.log

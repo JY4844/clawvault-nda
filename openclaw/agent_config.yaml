@@ -1,0 +1,19 @@
+agent:
+  name: "ClawVault-NDA"
+  version: "0.1.0"
+  track: "North Pole Security: Best Implementation of NVIDIA OpenShell"
+  target_hardware: "NVIDIA DGX Spark (128GB unified memory, air-gapped on-prem)"
+  policy_file: "/workspace/openshell/policy.yaml"
+
+workflow:
+  inbox_dir: "/workspace/nda_inbox"
+  vault_dir: "/workspace/vault"
+  reports_dir: "/workspace/vault/reports"
+  db_path: "/workspace/vault/nda_reviews.db"
+  audit_log_path: "/workspace/vault/audit_log.jsonl"
+
+security_guarantees:
+  four_domain_isolation: ["filesystem", "network", "process", "inference"]
+  max_external_egress_bytes: 0
+  canary_leak_tolerance: 0
+  hash_chained_audit: true

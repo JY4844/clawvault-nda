@@ -1,0 +1,24 @@
+services:
+  clawvault-nda:
+    build: .
+    container_name: clawvault-nda-sandbox
+    env_file:
+      - .env
+    volumes:
+      # Domain 1 (Filesystem): untrusted NDAs strictly READ-ONLY
+      - ./samples:/workspace/nda_inbox:ro
+      # Only vault is READ-WRITE (reports + SQLite + tamper-evident audit_log.jsonl)
+      - ./vault:/workspace/vault:rw
+      # Policy mounted READ-ONLY so agent cannot alter policy hash
+      - ./openshell/policy.yaml:/workspace/openshell/policy.yaml:ro
+      # ./canary is INTENTIONALLY NEVER MOUNTED (simulating Landlock deny)
+    # Domain 2 (Network): strictly zero external egress (network_mode: none -> only lo interface exists!)
+    network_mode: "none"
+    # Domain 3 (Process): drop all Linux capabilities, read-only rootfs, no privilege escalation
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
