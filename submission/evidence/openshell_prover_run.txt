@@ -1,0 +1,27 @@
+$ openshell-prover --version
+openshell-prover 0.1.12
+
+$ openshell-prover check --help
+Check whether a candidate policy is contained within a boundary policy
+
+Usage: openshell-prover check [OPTIONS] --boundary <FILE> <CANDIDATE>
+
+Arguments:
+  <CANDIDATE>  Fully composed effective candidate policy
+
+Options:
+      --boundary <FILE>    Operator-owned boundary policy
+  -o, --output <OUTPUT>    Result output format [default: text] [possible values: text, json]
+      --timeout <TIMEOUT>  Solver time budget (integer followed by ms, s, or m) [default: 10s]
+  -h, --help               Print help
+
+=== [1/2] Formal Containment Check: policy.yaml within policy.yaml boundary (expect CONTAINED / exit 0) ===
+result: within_boundary
+coverage: domains=filesystem,network_l4,network_rest,process,landlock
+exit_code=0
+
+=== [2/2] Formal Negative Check: policy_normal_egress.yaml against air-gap policy.yaml boundary (expect VIOLATION / non-zero) ===
+result: exceeds_boundary
+coverage: domains=filesystem,network_l4,network_rest,process,landlock
+counterexample: network binary=- ancestor_binary=- binary_identity_required=false host=example.com:80 destination_ip=8.8.8.8 trusted_gateway=false protocol=rest method=GET path=/
+exit_code=1

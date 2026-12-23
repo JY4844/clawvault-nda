@@ -1,0 +1,47 @@
+{
+  "project": {
+    "name": "DealSeal-NDA (ClawVault-NDA)",
+    "repository": "https://github.com/JY4844/clawvault-nda",
+    "track": "Workshop Wonders",
+    "sponsor_track": "North Pole Security: Best Implementation of NVIDIA OpenShell"
+  },
+  "plugins": {
+    "entries": {
+      "@openclaw/openshell-sandbox": {
+        "enabled": true
+      }
+    }
+  },
+  "agents": {
+    "defaults": {
+      "soul": "./openclaw/SOUL.md",
+      "workspace": {
+        "skillDirs": [
+          "./skills/clawvault-nda"
+        ]
+      },
+      "sandbox": {
+        "mode": "all",
+        "backend": "openshell",
+        "policy": "./openshell/policy.yaml",
+        "dynamicLockdown": {
+          "enabled": true,
+          "demoNormalPolicy": "./openshell/policy_normal_egress.yaml",
+          "lockdownCommand": "openshell policy update <sandbox> --remove-rule legal_reference --wait"
+        },
+        "inferenceNote": "Default policy.yaml uses network_policies: {} (offline deterministic analyzer). For DGX Spark host-side local LLM routing inside OpenShell, configure host.openshell.internal or OpenShell-managed inference.local rather than raw container loopback 127.0.0.1."
+      },
+      "tools": {
+        "allow": [
+          "clawvault_nda_review",
+          "clawvault_nda_verify_audit"
+        ],
+        "deny": [
+          "http_fetch",
+          "shell_unrestricted",
+          "fs_write_outside_vault"
+        ]
+      }
+    }
+  }
+}

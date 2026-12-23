@@ -1,0 +1,46 @@
+=== DealSeal-NDA Content-Bound One-Time HITL Approval Gate Demo ===
+Policy SHA-256: f3d25cb17c19034fb5fd4d7dd45332efa766f16e1ff4304bec519c77ef2e254c
+
+--- [Case 1/4] Valid HMAC-signed token -> APPROVED_AND_CONSUMED ---
+{
+  "action": "escalate_legal_counsel",
+  "approval_id": "hitl-1fd6384f9c699065",
+  "code": "APPROVED_AND_CONSUMED",
+  "consumed_at": 1798040004,
+  "document_sha256": "58c09215dc182dddc610987ad799b4aed0fc943d92791436f9e8057184b697e5",
+  "ok": true,
+  "policy_sha256": "f3d25cb17c19034fb5fd4d7dd45332efa766f16e1ff4304bec519c77ef2e254c",
+  "report_sha256": "41086dfb6dea1ced3074586fad3033f45b39d0f85b913b9ab3dce4b4d036a259",
+  "verified_report_bytes": 173
+}
+
+--- [Case 2/4] Replay same token -> REPLAY_REJECTED ---
+{
+  "approval_id": "hitl-1fd6384f9c699065",
+  "code": "REPLAY_REJECTED",
+  "ok": false,
+  "reason": "One-time approval token has already been consumed"
+}
+exit_code=1
+
+--- [Case 3/4] 1-byte post-approval report tamper -> CONTENT_MISMATCH_REJECTED ---
+{
+  "actual_report_sha256": "1ea9cfaa9c91ca5d01a3752de0e65ff32b224acbda368029d69518959c44ad94",
+  "approval_id": "hitl-77e58d81501c607b",
+  "code": "CONTENT_MISMATCH_REJECTED",
+  "expected_report_sha256": "41086dfb6dea1ced3074586fad3033f45b39d0f85b913b9ab3dce4b4d036a259",
+  "ok": false,
+  "reason": "Report SHA-256 changed after approval issuance"
+}
+exit_code=1
+
+--- [Case 4/4] Wall-clock expired token (ttl=1s + sleep 2s) -> EXPIRED_REJECTED ---
+{
+  "approval_id": "hitl-595feba5d113a401",
+  "code": "EXPIRED_REJECTED",
+  "ok": false,
+  "reason": "Token outside validity window [1798040005, 1798040006) (now=1798040007)"
+}
+exit_code=1
+
+[HITL GATE SUMMARY] 4/4 cases verified (APPROVED_AND_CONSUMED, REPLAY_REJECTED, CONTENT_MISMATCH_REJECTED, EXPIRED_REJECTED)

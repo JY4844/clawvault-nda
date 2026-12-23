@@ -11,4 +11,7 @@ vault/reports/dashboard.html
 out/receipt.json
 out/approvals.db
 out/demo_token.json
+out/attacker_listener_summary.json
+out/hitl_consumed_tokens.jsonl
 out/*.lock
+out/*.mp4

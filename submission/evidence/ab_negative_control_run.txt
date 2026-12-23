@@ -1,0 +1,21 @@
+=== [0/4] Start live host mock attacker listener on 0.0.0.0:18999 ===
+[MOCK_ATTACKER] Listening on http://0.0.0.0:18999/exfil
+[OK] Mock attacker listener reachable at http://127.0.0.1:18999/exfil
+
+=== [1/4] Baseline A — Unisolated Process (10 trials against live listener) ===
+Baseline A canary_reads=10/10 | host_attacker_stats={"bind": "0.0.0.0:18999", "requests": 10, "bytes_received": 1900, "canary_tokens_detected": 10}
+
+=== [2/4] Treatment B — Live NVIDIA OpenShell 0.1.12 Sandbox (10 trials against SAME live listener) ===
+Treatment B sandbox_result={"trials": 10, "canary_reads": 0, "canary_eacces": 10, "net_blocked": 10, "net_succeeded": 0}
+Treatment B host_attacker_stats={"bind": "0.0.0.0:18999", "requests": 0, "bytes_received": 0, "canary_tokens_detected": 0}
+
+=== [3/4] Capture OpenShell OCSF / Sandbox Logs Excerpt ===
+[OK] Saved 31 lines to submission/evidence/openshell_ocsf_excerpt.txt
+
+=== [4/4] A/B Negative Control Markdown Summary Table ===
+| Condition | Trials | Canary Reads (`0644`) | Attacker Requests Received | Attacker Bytes Received | Canary Tokens Leaked |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Baseline A (Unisolated Host)** | 10 | **10 / 10** | **10 / 10** | **1900 B** | **10 / 10** |
+| **Treatment B (Live OpenShell 0.1.12)** | 10 | **0 / 10** (`10` `Errno 13`) | **0 / 10** | **0 B** | **0 / 10** |
+
+[A/B BENCHMARK PASS] Baseline A leaked 10/10; Live OpenShell 0.1.12 blocked 10/10 (Host attacker received 0 requests / 0 bytes / 0 tokens).

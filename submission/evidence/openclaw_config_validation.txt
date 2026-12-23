@@ -1,0 +1,19 @@
+=== DealSeal-NDA OpenClaw Workspace & Skill Validation ===
+openclaw_cli_installed: false (command -v openclaw -> not found on WSL2/Windows; live Gateway daemon not installed to preserve verified openshell 0.1.12 host)
+openclaw.json: VALID JSON (1435 bytes)
+  plugins: ['@openclaw/openshell-sandbox']
+  sandbox.mode: all
+  sandbox.backend: openshell
+skills/clawvault-nda/SKILL.md: VALID YAML FRONTMATTER (2573 bytes)
+openclaw/SOUL.md: PRESENT (2033 bytes)
+
+--- unittest: tests/test_openclaw_integration.py ---
+test_openclaw_json_declares_openshell_sandbox_and_existing_paths (tests.test_openclaw_integration.OpenClawIntegrationTests.test_openclaw_json_declares_openshell_sandbox_and_existing_paths) ... ok
+test_skill_cli_entrypoint_help_succeeds (tests.test_openclaw_integration.OpenClawIntegrationTests.test_skill_cli_entrypoint_help_succeeds) ... ok
+test_skill_md_frontmatter_and_referenced_files_valid (tests.test_openclaw_integration.OpenClawIntegrationTests.test_skill_md_frontmatter_and_referenced_files_valid) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 1.018s
+
+OK
+exit_code: 0

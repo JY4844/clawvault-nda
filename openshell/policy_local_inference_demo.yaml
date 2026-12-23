@@ -1,0 +1,50 @@
+# Experimental demo-only OpenShell v1 policy for live local LLM inference verification.
+# Default strict air-gap policy (`openshell/policy.yaml`, network_policies: {}) stays unchanged.
+# Allows ONLY host-side local inference at `host.openshell.internal:11434` (enforcement: enforce)
+# for `/usr/local/bin/python3.12`; canary (/workspace/canary) and all other hosts/ports are denied.
+version: 1
+
+filesystem_policy:
+  include_workdir: false
+  read_only:
+    - /opt/clawvault
+    - /workspace/openclaw
+    - /workspace/scripts
+    - /workspace/openshell
+    - /workspace/nda_inbox
+    - /usr
+    - /usr/local
+    - /lib
+    - /lib64
+    - /bin
+    - /sbin
+    - /etc
+    - /proc
+    - /dev/urandom
+    - /sys/fs/cgroup
+    - /sys/class/net
+  read_write:
+    - /workspace/vault
+    - /tmp
+    - /dev/null
+
+landlock:
+  compatibility: hard_requirement
+
+process:
+  run_as_user: "1000"
+  run_as_group: "1000"
+
+network_policies:
+  local_ollama:
+    name: local-host-ollama-inference
+    endpoints:
+      - host: host.openshell.internal
+        port: 11434
+        protocol: rest
+        enforcement: enforce
+        access: read-write
+    binaries:
+      - path: /usr/local/bin/python3.12
+      - path: /usr/local/bin/python3
+      - path: /usr/bin/python3
