@@ -8,7 +8,7 @@ set -euo pipefail
 #   3) 4-domain enforcement probes + 10-vector red-team evasion Markdown table
 #   4) Host-side FIDES single-use HMAC-SHA256 approval token (issue -> consume -> replay block)
 #   5) Host-side independent security receipt (out/receipt.json, never mounted in sandbox)
-#   6) Full 51-test unit, falsifiability & ScamShell-style policy regression suite
+#   6) Full 59-test unit, falsifiability & ScamShell-style policy regression suite
 #   7) 1-byte audit tamper & policy-drift negative tests
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -100,7 +100,14 @@ cat out/receipt.json
 
 echo ""
 echo "=== [PHASE 6/7] Full Regression & Policy-Mutation Test Suite (Linux Docker) ==="
-docker compose run --rm -v "${ROOT_DIR}/tests:/workspace/tests:ro" clawvault-nda \
+docker compose run --rm \
+  -v "${ROOT_DIR}/tests:/workspace/tests:ro" \
+  -v "${ROOT_DIR}/Dockerfile:/workspace/Dockerfile:ro" \
+  -v "${ROOT_DIR}/Dockerfile.openshell:/workspace/Dockerfile.openshell:ro" \
+  -v "${ROOT_DIR}/docker-compose.yml:/workspace/docker-compose.yml:ro" \
+  -v "${ROOT_DIR}/openclaw.json:/workspace/openclaw.json:ro" \
+  -v "${ROOT_DIR}/skills:/workspace/skills:ro" \
+  clawvault-nda \
   python -m unittest discover -s tests -v
 
 echo ""
