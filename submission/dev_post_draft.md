@@ -24,7 +24,9 @@ Confidential M&A and partner NDAs cannot be uploaded to cloud LLMs, and determin
 
 ## Demo
 
-- **Demo Video (2m 29s):** `{{DEMO_VIDEO_URL}}`
+{% embed https://youtu.be/YVzehhzgKaE %}
+
+- **Demo Video (2m 27s):** https://youtu.be/YVzehhzgKaE
 - **GitHub Repository:** https://github.com/JY4844/clawvault-nda
 
 ### Live NVIDIA OpenShell 0.1.12 Enforcement (`logs/openshell_live_run.txt`, `logs/dynamic_lockdown_live_run.txt`, `logs/adversarial_probes_run.txt`)
@@ -140,9 +142,3 @@ python3 -m unittest discover -v tests
 ./scripts/demo_hitl_gate.sh
 python3 audit/repro_redteam_20261222.py
 ```
-
-<!-- PRE-PUBLISH CHECKLIST (TODO before setting published: true):
-1. Upload out/clawvault_nda_demo_2m30s.mp4 to YouTube and replace {{DEMO_VIDEO_URL}} above.
-2. Submit the official NVIDIA OpenShell feedback survey at https://dev.to/survey/openshell-feedback-survey-9c7dbf60 using submission/openshell_survey_answers.md.
-3. Switch `published: false` -> `published: true` in frontmatter above.
--->

@@ -5,7 +5,7 @@
 > **OpenClaw Challenge: Round 2 Submission**
 > - Primary Track: **Workshop Wonders**
 > - Target Sponsor Track: **North Pole Security: Best Implementation of NVIDIA OpenShell (NVIDIA DGX Spark)**
-> - Demo Video (2m 29s): `{{DEMO_VIDEO_URL}}` *(TODO before publish: replace with final YouTube URL)*
+> - Demo Video (2m 27s): https://youtu.be/YVzehhzgKaE
 > - *Brand note:* Presented as **DealSeal-NDA** to clearly distinguish from the earlier `ClawVault` RAG submission (`JY4844/clawvault-nda` repo URL preserved).
 
 ---
